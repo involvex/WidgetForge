@@ -1,6 +1,17 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -62,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +81,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -86,6 +104,7 @@ import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetSizePreset
 import com.example.ui.preview.WidgetComposePreview
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.rememberStudioHaptics
 import com.example.ui.viewmodel.GenerationStatus
 import com.example.ui.viewmodel.StudioUiState
 import java.net.URI
@@ -203,15 +222,23 @@ fun StudioScreen(
       }
 
       if (activeBlueprint == null) {
+        val haptics = rememberStudioHaptics()
         StudioZeroState(
           promptInput = studioState.promptInput,
           selectedSize = studioState.preferredSize,
           isGenerating = isGenerating,
           onPromptChanged = onPromptChanged,
-          onSizeSelected = onSizeSelected,
-          onGenerate = { onGenerate(null) },
+          onSizeSelected = {
+            haptics.tick()
+            onSizeSelected(it)
+          },
+          onGenerate = {
+            haptics.tap()
+            onGenerate(null)
+          },
           onOpenTemplates = onOpenTemplates,
           onStarterClick = { starter ->
+            haptics.tick()
             onSizeSelected(starter.suggestedSize)
             onPromptChanged(starter.prompt)
           },
@@ -504,6 +531,32 @@ private fun StudioActiveWorkspace(
   onNewWidget: () -> Unit,
 ) {
   val isSimMode = studioState.isSimulationMode
+  val haptics = rememberStudioHaptics()
+  val latestEventId = studioState.simulationLog.firstOrNull()?.id
+
+  val infiniteTransition = rememberInfiniteTransition(label = "sim_neon_breathe")
+  val breatheAlpha by
+    infiniteTransition.animateFloat(
+      initialValue = 0.25f,
+      targetValue = 0.65f,
+      animationSpec =
+        infiniteRepeatable(
+          animation = tween(1800, easing = FastOutSlowInEasing),
+          repeatMode = RepeatMode.Reverse,
+        ),
+      label = "breathe_alpha",
+    )
+
+  val actionPulse = remember { Animatable(0f) }
+  LaunchedEffect(latestEventId) {
+    if (latestEventId != null && isSimMode) {
+      actionPulse.snapTo(1f)
+      actionPulse.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+      )
+    }
+  }
 
   Column(
     modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
@@ -531,7 +584,10 @@ private fun StudioActiveWorkspace(
         )
       }
       IconButton(
-        onClick = onNewWidget,
+        onClick = {
+          haptics.tap()
+          onNewWidget()
+        },
         modifier = Modifier.testTag("studio_new_widget_button"),
       ) {
         Icon(
@@ -550,7 +606,10 @@ private fun StudioActiveWorkspace(
     ) {
       FilterChip(
         selected = isSimMode,
-        onClick = { onToggleSimulationMode(true) },
+        onClick = {
+          haptics.tick()
+          onToggleSimulationMode(true)
+        },
         leadingIcon = {
           Icon(
             imageVector = Icons.Rounded.PlayArrow,
@@ -569,7 +628,10 @@ private fun StudioActiveWorkspace(
       )
       FilterChip(
         selected = !isSimMode,
-        onClick = { onToggleSimulationMode(false) },
+        onClick = {
+          haptics.tick()
+          onToggleSimulationMode(false)
+        },
         leadingIcon = {
           Icon(
             imageVector = Icons.Rounded.Visibility,
@@ -587,18 +649,48 @@ private fun StudioActiveWorkspace(
       )
     }
 
-    SizePresetRow(selectedSize = blueprint.sizePreset, onSizeSelected = onSizeSelected)
+    SizePresetRow(
+      selectedSize = blueprint.sizePreset,
+      onSizeSelected = {
+        haptics.tick()
+        onSizeSelected(it)
+      },
+    )
 
-    // Simulated Home Screen Canvas
+    // Simulated Home Screen Canvas with Subtle Neon Accent Halo
     val dotColor = MaterialTheme.colorScheme.outline
-    val canvasBorder =
-      if (isSimMode) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
-      else MaterialTheme.colorScheme.outline
+    val neonMint = MaterialTheme.colorScheme.secondary
+    val neonCyan = MaterialTheme.colorScheme.primary
+    val animatedBorderColor by
+      animateColorAsState(
+        targetValue =
+          if (isSimMode) {
+            neonMint.copy(alpha = (0.35f + actionPulse.value * 0.55f).coerceIn(0f, 1f))
+          } else {
+            MaterialTheme.colorScheme.outline
+          },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "canvas_border",
+      )
+
     Surface(
       shape = RoundedCornerShape(24.dp),
       color = MaterialTheme.colorScheme.background,
-      border = BorderStroke(1.dp, canvasBorder),
-      modifier = Modifier.fillMaxWidth(),
+      border = BorderStroke((1f + actionPulse.value * 0.8f).dp, animatedBorderColor),
+      modifier =
+        Modifier.fillMaxWidth()
+          .drawBehind {
+            if (isSimMode) {
+              val corner = 24.dp.toPx()
+              val haloAlpha = (breatheAlpha * 0.16f + actionPulse.value * 0.28f).coerceIn(0f, 0.5f)
+              drawRoundRect(
+                brush = Brush.linearGradient(listOf(neonCyan, neonMint)),
+                alpha = haloAlpha,
+                cornerRadius = CornerRadius(corner, corner),
+                style = Stroke(width = (4f + actionPulse.value * 5f).dp.toPx()),
+              )
+            }
+          },
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
         // Simulation Status Strip
@@ -606,8 +698,13 @@ private fun StudioActiveWorkspace(
           modifier =
             Modifier.fillMaxWidth()
               .background(
-                if (isSimMode) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
-                else MaterialTheme.colorScheme.surface
+                if (isSimMode) {
+                  MaterialTheme.colorScheme.secondaryContainer.copy(
+                    alpha = 0.28f + actionPulse.value * 0.22f
+                  )
+                } else {
+                  MaterialTheme.colorScheme.surface
+                }
               )
               .padding(horizontal = 14.dp, vertical = 8.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -620,8 +717,13 @@ private fun StudioActiveWorkspace(
             Box(
               modifier =
                 Modifier.size(8.dp)
+                  .graphicsLayer {
+                    val s = if (isSimMode) 1f + actionPulse.value * 0.45f else 1f
+                    scaleX = s
+                    scaleY = s
+                  }
                   .background(
-                    if (isSimMode) MaterialTheme.colorScheme.secondary
+                    if (isSimMode) neonMint.copy(alpha = (0.55f + breatheAlpha * 0.45f).coerceIn(0f, 1f))
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     CircleShape,
                   )
@@ -646,7 +748,25 @@ private fun StudioActiveWorkspace(
         }
 
         Box(
-          modifier = Modifier.fillMaxWidth().padding(18.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .drawBehind {
+                if (isSimMode && actionPulse.value > 0.01f) {
+                  drawRect(
+                    brush =
+                      Brush.radialGradient(
+                        colors =
+                          listOf(
+                            neonCyan.copy(alpha = actionPulse.value * 0.14f),
+                            Color.Transparent,
+                          ),
+                        center = center,
+                        radius = size.maxDimension * 0.65f,
+                      )
+                  )
+                }
+              }
+              .padding(18.dp),
           contentAlignment = Alignment.Center,
         ) {
           Canvas(modifier = Modifier.matchParentSize()) {
@@ -656,7 +776,12 @@ private fun StudioActiveWorkspace(
               var y = step / 2f
               while (y < size.height) {
                 drawCircle(
-                  color = dotColor.copy(alpha = 0.45f),
+                  color =
+                    if (isSimMode) {
+                      neonCyan.copy(alpha = 0.12f + breatheAlpha * 0.12f + actionPulse.value * 0.18f)
+                    } else {
+                      dotColor.copy(alpha = 0.45f)
+                    },
                   radius = 1.3.dp.toPx(),
                   center = Offset(x, y),
                 )
@@ -685,8 +810,15 @@ private fun StudioActiveWorkspace(
       SimulationConsoleCard(
         blueprint = blueprint,
         studioState = studioState,
-        onResetState = onResetSimulationState,
-        onRefreshApi = onRefreshApi,
+        pulseIntensity = actionPulse.value,
+        onResetState = {
+          haptics.confirm()
+          onResetSimulationState()
+        },
+        onRefreshApi = {
+          haptics.tap()
+          onRefreshApi()
+        },
       )
     }
 
@@ -696,7 +828,10 @@ private fun StudioActiveWorkspace(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Button(
-        onClick = onPinToHomeScreen,
+        onClick = {
+          haptics.confirm()
+          onPinToHomeScreen()
+        },
         enabled = !isGenerating,
         modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("studio_pin_button"),
         shape = RoundedCornerShape(14.dp),
@@ -716,7 +851,10 @@ private fun StudioActiveWorkspace(
       }
 
       OutlinedButton(
-        onClick = onOpenInspector,
+        onClick = {
+          haptics.tap()
+          onOpenInspector()
+        },
         modifier = Modifier.heightIn(min = 50.dp).testTag("studio_inspector_button"),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -737,13 +875,23 @@ private fun StudioActiveWorkspace(
 private fun SimulationConsoleCard(
   blueprint: WidgetBlueprint,
   studioState: StudioUiState,
+  pulseIntensity: Float,
   onResetState: () -> Unit,
   onRefreshApi: () -> Unit,
 ) {
+  val borderGlow by
+    animateColorAsState(
+      targetValue =
+        if (pulseIntensity > 0.1f) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+        else MaterialTheme.colorScheme.outlineVariant,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "console_border_glow",
+    )
+
   Surface(
     color = MaterialTheme.colorScheme.surface,
     shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(1.dp, borderGlow),
     modifier = Modifier.fillMaxWidth().testTag("studio_simulation_console"),
   ) {
     Column(

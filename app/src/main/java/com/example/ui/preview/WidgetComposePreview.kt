@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +35,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +60,7 @@ import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.PlusJakartaFamily
+import com.example.ui.theme.rememberStudioHaptics
 
 private data class ResolvedPreviewPalette(
   val background: Color,
@@ -350,11 +358,61 @@ private fun RenderPreviewNode(
           apiData = apiData,
           lastFetchedAt = lastFetchedAt,
         )
-      val btnMod = if (node.fillWidth) modifier.fillMaxWidth() else modifier
+      val haptics = rememberStudioHaptics()
+      val interactionSource = remember { MutableInteractionSource() }
+      val isPressed by interactionSource.collectIsPressedAsState()
+      val pressScale by
+        animateFloatAsState(
+          targetValue = if (isPressed) 0.95f else 1f,
+          animationSpec =
+            spring(
+              dampingRatio = Spring.DampingRatioMediumBouncy,
+              stiffness = Spring.StiffnessMedium,
+            ),
+          label = "btn_scale",
+        )
+      val glowAlpha by
+        animateFloatAsState(
+          targetValue = if (isPressed) 0.55f else if (interactive) 0.14f else 0f,
+          animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+          label = "btn_glow",
+        )
+
+      val baseBtnMod = if (node.fillWidth) modifier.fillMaxWidth() else modifier
+      val btnMod =
+        baseBtnMod
+          .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+          }
+          .drawBehind {
+            if (glowAlpha > 0.01f) {
+              val radius = 14.dp.toPx()
+              drawRoundRect(
+                color = palette.accent.copy(alpha = glowAlpha),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(width = 3.dp.toPx()),
+              )
+            }
+          }
+
+      val triggerClick = {
+        if (interactive) {
+          when (node.action) {
+            is WidgetAction.ResetAllState -> haptics.confirm()
+            is WidgetAction.ToggleState,
+            is WidgetAction.CycleOption -> haptics.tick()
+            else -> haptics.tap()
+          }
+          onAction(node.action)
+        }
+      }
+
       when (node.style) {
         ButtonStyle.PRIMARY -> {
           Button(
-            onClick = { if (interactive) onAction(node.action) },
+            onClick = triggerClick,
+            interactionSource = interactionSource,
             enabled = interactive,
             modifier = btnMod.heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
@@ -378,7 +436,8 @@ private fun RenderPreviewNode(
         }
         ButtonStyle.SECONDARY -> {
           OutlinedButton(
-            onClick = { if (interactive) onAction(node.action) },
+            onClick = triggerClick,
+            interactionSource = interactionSource,
             enabled = interactive,
             modifier = btnMod.heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
@@ -402,7 +461,8 @@ private fun RenderPreviewNode(
         }
         ButtonStyle.GHOST -> {
           TextButton(
-            onClick = { if (interactive) onAction(node.action) },
+            onClick = triggerClick,
+            interactionSource = interactionSource,
             enabled = interactive,
             modifier = btnMod.heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -425,15 +485,43 @@ private fun RenderPreviewNode(
 
     is WidgetNode.CheckboxRowNode -> {
       val checked = (state[node.stateKey] as? WidgetStateValue.BoolVal)?.value ?: false
+      val haptics = rememberStudioHaptics()
+      val interactionSource = remember { MutableInteractionSource() }
+      val isPressed by interactionSource.collectIsPressedAsState()
+      val rowScale by
+        animateFloatAsState(
+          targetValue = if (isPressed) 0.98f else 1f,
+          animationSpec = spring(stiffness = Spring.StiffnessMedium),
+          label = "cb_scale",
+        )
+      val rowGlow by
+        animateColorAsState(
+          targetValue =
+            if (checked && interactive) palette.accent.copy(alpha = 0.12f) else Color.Transparent,
+          animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+          label = "cb_glow",
+        )
+      val toggleCheckbox = {
+        haptics.tick()
+        onAction(WidgetAction.ToggleState(node.stateKey))
+      }
       Row(
         modifier =
           modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = interactive) {
-              onAction(WidgetAction.ToggleState(node.stateKey))
+            .graphicsLayer {
+              scaleX = rowScale
+              scaleY = rowScale
             }
+            .clip(RoundedCornerShape(10.dp))
+            .background(rowGlow)
+            .clickable(
+              enabled = interactive,
+              interactionSource = interactionSource,
+              indication = androidx.compose.material3.ripple(color = palette.accent),
+              onClick = toggleCheckbox,
+            )
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -441,7 +529,7 @@ private fun RenderPreviewNode(
           checked = checked,
           onCheckedChange =
             if (interactive) {
-              { onAction(WidgetAction.ToggleState(node.stateKey)) }
+              { toggleCheckbox() }
             } else {
               null
             },
