@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -78,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,12 +102,15 @@ import com.example.ai.StarterPrompt
 import com.example.ai.WidgetPromptContract
 import com.example.data.ProviderSettingsState
 import com.example.model.PollingIntervalHelper
+import com.example.model.TelemetryRecord
+import com.example.model.TelemetrySummary
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetThemePreset
 import com.example.ui.components.ApiPollingConfigCard
+import com.example.ui.components.StudioTelemetryTab
 import com.example.ui.preview.WidgetComposePreview
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.rememberStudioHaptics
@@ -112,11 +118,18 @@ import com.example.ui.viewmodel.GenerationStatus
 import com.example.ui.viewmodel.StudioUiState
 import java.net.URI
 
+private enum class StudioSubTab(val label: String) {
+  BUILDER("Builder"),
+  TELEMETRY("Telemetry"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioScreen(
   studioState: StudioUiState,
   providerSettings: ProviderSettingsState,
+  telemetrySummary: TelemetrySummary,
+  telemetryRecords: List<TelemetryRecord>,
   onPromptChanged: (String) -> Unit,
   onRefineChanged: (String) -> Unit,
   onSizeSelected: (WidgetSizePreset) -> Unit,
@@ -135,12 +148,20 @@ fun StudioScreen(
   onToggleInspector: (Boolean) -> Unit,
   onSaveMeta: (title: String, refreshMinutes: Int, apiUrl: String) -> Unit,
   onApplyRawJson: (String) -> Boolean,
+  onRunSyncProbe: () -> Unit,
+  onClearTelemetry: () -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val scrollState = rememberScrollState()
+  val haptics = rememberStudioHaptics()
+  var activeSubTab by rememberSaveable { mutableStateOf(StudioSubTab.BUILDER) }
   val isGenerating = studioState.generationStatus is GenerationStatus.Generating
   val activeBlueprint = studioState.activeBlueprint
+
+  BackHandler(enabled = activeSubTab == StudioSubTab.TELEMETRY) {
+    activeSubTab = StudioSubTab.BUILDER
+  }
 
   Column(modifier = modifier.fillMaxSize()) {
     // Top Studio Bar with Provider Pill
@@ -196,6 +217,19 @@ fun StudioScreen(
       }
     }
 
+    // Studio Sub-Tab Switcher (Builder | Telemetry)
+    StudioSubTabBar(
+      activeTab = activeSubTab,
+      telemetryCount = telemetryRecords.size,
+      onSelectTab = { tab ->
+        if (activeSubTab != tab) {
+          haptics.tick()
+          activeSubTab = tab
+        }
+      },
+      modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+    )
+
     // Main Scrollable Studio Canvas
     Column(
       modifier =
@@ -205,77 +239,88 @@ fun StudioScreen(
           .padding(horizontal = 16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      if (studioState.generationStatus is GenerationStatus.Error) {
-        GenerationErrorBanner(
-          message = studioState.generationStatus.message,
-          onOpenProviders = onOpenProviders,
-          onRetry = {
-            if (activeBlueprint != null && studioState.refineInput.isNotBlank()) {
-              onRefine()
-            } else {
-              onGenerate(null)
-            }
-          },
-        )
-      }
-
-      AnimatedVisibility(visible = isGenerating, enter = fadeIn(), exit = fadeOut()) {
-        val stageText =
-          (studioState.generationStatus as? GenerationStatus.Generating)?.stage
-            ?: "Generating widget…"
-        GeneratingStatusCard(stage = stageText)
-      }
-
-      if (activeBlueprint == null) {
-        val haptics = rememberStudioHaptics()
-        StudioZeroState(
-          promptInput = studioState.promptInput,
-          selectedSize = studioState.preferredSize,
-          selectedTheme = studioState.selectedThemePreset,
-          isGenerating = isGenerating,
-          onPromptChanged = onPromptChanged,
-          onSizeSelected = {
-            haptics.tick()
-            onSizeSelected(it)
-          },
-          onThemeSelected = {
-            haptics.tick()
-            onThemeSelected(it)
-          },
-          onGenerate = {
-            haptics.tap()
-            onGenerate(null)
-          },
-          onOpenTemplates = onOpenTemplates,
-          onStarterClick = { starter ->
-            haptics.tick()
-            onSizeSelected(starter.suggestedSize)
-            onPromptChanged(starter.prompt)
-          },
+      if (activeSubTab == StudioSubTab.TELEMETRY) {
+        StudioTelemetryTab(
+          summary = telemetrySummary,
+          records = telemetryRecords,
+          activeBlueprint = activeBlueprint,
+          isFetchingProbe = studioState.isFetchingApi,
+          onRunSyncProbe = onRunSyncProbe,
+          onClearTelemetry = onClearTelemetry,
+          onGoToBuilder = { activeSubTab = StudioSubTab.BUILDER },
         )
       } else {
-        StudioActiveWorkspace(
-          blueprint = activeBlueprint,
-          studioState = studioState,
-          isGenerating = isGenerating,
-          onSizeSelected = onSizeSelected,
-          onThemeSelected = onThemeSelected,
-          onPreviewAction = onPreviewAction,
-          onRefreshApi = onRefreshApi,
-          onPollingIntervalSelected = onPollingIntervalSelected,
-          onToggleSimulationMode = onToggleSimulationMode,
-          onResetSimulationState = onResetSimulationState,
-          onPinToHomeScreen = onPinToHomeScreen,
-          onOpenInspector = { onToggleInspector(true) },
-          onNewWidget = onClearWidget,
-        )
+        if (studioState.generationStatus is GenerationStatus.Error) {
+          GenerationErrorBanner(
+            message = studioState.generationStatus.message,
+            onOpenProviders = onOpenProviders,
+            onRetry = {
+              if (activeBlueprint != null && studioState.refineInput.isNotBlank()) {
+                onRefine()
+              } else {
+                onGenerate(null)
+              }
+            },
+          )
+        }
+
+        AnimatedVisibility(visible = isGenerating, enter = fadeIn(), exit = fadeOut()) {
+          val stageText =
+            (studioState.generationStatus as? GenerationStatus.Generating)?.stage
+              ?: "Generating widget…"
+          GeneratingStatusCard(stage = stageText)
+        }
+
+        if (activeBlueprint == null) {
+          StudioZeroState(
+            promptInput = studioState.promptInput,
+            selectedSize = studioState.preferredSize,
+            selectedTheme = studioState.selectedThemePreset,
+            isGenerating = isGenerating,
+            onPromptChanged = onPromptChanged,
+            onSizeSelected = {
+              haptics.tick()
+              onSizeSelected(it)
+            },
+            onThemeSelected = {
+              haptics.tick()
+              onThemeSelected(it)
+            },
+            onGenerate = {
+              haptics.tap()
+              onGenerate(null)
+            },
+            onOpenTemplates = onOpenTemplates,
+            onStarterClick = { starter ->
+              haptics.tick()
+              onSizeSelected(starter.suggestedSize)
+              onPromptChanged(starter.prompt)
+            },
+          )
+        } else {
+          StudioActiveWorkspace(
+            blueprint = activeBlueprint,
+            studioState = studioState,
+            isGenerating = isGenerating,
+            onSizeSelected = onSizeSelected,
+            onThemeSelected = onThemeSelected,
+            onPreviewAction = onPreviewAction,
+            onRefreshApi = onRefreshApi,
+            onPollingIntervalSelected = onPollingIntervalSelected,
+            onToggleSimulationMode = onToggleSimulationMode,
+            onResetSimulationState = onResetSimulationState,
+            onPinToHomeScreen = onPinToHomeScreen,
+            onOpenInspector = { onToggleInspector(true) },
+            onNewWidget = onClearWidget,
+          )
+        }
       }
 
       Spacer(modifier = Modifier.height(8.dp))
     }
 
-    // Bottom Refinement Bar when a widget is active
-    if (activeBlueprint != null) {
+    // Bottom Refinement Bar when on Builder tab with an active widget
+    if (activeSubTab == StudioSubTab.BUILDER && activeBlueprint != null) {
       Surface(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1370,3 +1415,99 @@ private fun WidgetInspectorBottomSheet(
     }
   }
 }
+
+@Composable
+private fun StudioSubTabBar(
+  activeTab: StudioSubTab,
+  telemetryCount: Int,
+  onSelectTab: (StudioSubTab) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(14.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      StudioSubTab.entries.forEach { tab ->
+        val selected = activeTab == tab
+        val bgColor by
+          animateColorAsState(
+            targetValue =
+              if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+            animationSpec = tween(durationMillis = 180),
+            label = "subtab_bg",
+          )
+        val borderColor by
+          animateColorAsState(
+            targetValue =
+              if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+              else Color.Transparent,
+            animationSpec = tween(durationMillis = 180),
+            label = "subtab_border",
+          )
+        val icon =
+          when (tab) {
+            StudioSubTab.BUILDER -> Icons.Rounded.AutoAwesome
+            StudioSubTab.TELEMETRY -> Icons.Rounded.Insights
+          }
+        val tag =
+          when (tab) {
+            StudioSubTab.BUILDER -> "studio_subtab_builder"
+            StudioSubTab.TELEMETRY -> "studio_subtab_telemetry"
+          }
+
+        Surface(
+          onClick = { onSelectTab(tab) },
+          color = bgColor,
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(1.dp, borderColor),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(tag),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint =
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = tab.label,
+              style = MaterialTheme.typography.labelLarge,
+              color =
+                if (selected) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (tab == StudioSubTab.TELEMETRY && telemetryCount > 0) {
+              Spacer(modifier = Modifier.width(6.dp))
+              Surface(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(99.dp),
+              ) {
+                Text(
+                  text = telemetryCount.toString(),
+                  style =
+                    MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                  color = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

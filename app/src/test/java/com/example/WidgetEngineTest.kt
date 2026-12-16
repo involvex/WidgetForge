@@ -3,6 +3,9 @@ package com.example
 import com.example.model.CompletionCondition
 import com.example.model.PollingIntervalHelper
 import com.example.model.PollingUnit
+import com.example.model.TelemetryAggregator
+import com.example.model.TelemetryEventType
+import com.example.model.TelemetryRecord
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetCategory
@@ -175,5 +178,79 @@ class WidgetEngineTest {
     assertEquals(45, PollingIntervalHelper.normalizeMinutes(45, PollingUnit.MINUTES))
     assertEquals(120, PollingIntervalHelper.normalizeMinutes(2, PollingUnit.HOURS))
     assertEquals(1440, PollingIntervalHelper.normalizeMinutes(48, PollingUnit.HOURS))
+  }
+
+  @Test
+  fun telemetryAggregatorComputesLatencyTokensAndSyncRate() {
+    val emptySummary = TelemetryAggregator.summarize(emptyList())
+    assertNull(emptySummary.avgApiLatencyMs)
+    assertNull(emptySummary.syncSuccessRatePercent)
+    assertEquals(0, emptySummary.totalTokens)
+
+    val records =
+      listOf(
+        TelemetryRecord(
+          id = 1L,
+          eventType = TelemetryEventType.AI_GENERATION,
+          widgetId = "w1",
+          widgetTitle = "Weather Pro",
+          providerOrEndpoint = "Built-in Gemini",
+          latencyMs = 1200,
+          promptTokens = 400,
+          outputTokens = 300,
+          totalTokens = 700,
+          success = true,
+          timestamp = 1000L,
+        ),
+        TelemetryRecord(
+          id = 2L,
+          eventType = TelemetryEventType.API_PREVIEW,
+          widgetId = "w1",
+          widgetTitle = "Weather Pro",
+          providerOrEndpoint = "api.open-meteo.com",
+          latencyMs = 100,
+          success = true,
+          timestamp = 2000L,
+        ),
+        TelemetryRecord(
+          id = 3L,
+          eventType = TelemetryEventType.BACKGROUND_SYNC,
+          widgetId = "w1",
+          widgetTitle = "Weather Pro",
+          providerOrEndpoint = "api.open-meteo.com",
+          latencyMs = 200,
+          success = true,
+          timestamp = 3000L,
+        ),
+        TelemetryRecord(
+          id = 4L,
+          eventType = TelemetryEventType.BACKGROUND_SYNC,
+          widgetId = "w1",
+          widgetTitle = "Weather Pro",
+          providerOrEndpoint = "api.open-meteo.com",
+          latencyMs = 300,
+          success = false,
+          errorMessage = "Timeout",
+          timestamp = 4000L,
+        ),
+      )
+
+    val summary = TelemetryAggregator.summarize(records)
+    assertEquals(200L, summary.avgApiLatencyMs)
+    assertEquals(300L, summary.p95ApiLatencyMs)
+    assertEquals(3, summary.apiCallCount)
+    assertEquals(400, summary.totalPromptTokens)
+    assertEquals(300, summary.totalOutputTokens)
+    assertEquals(700, summary.totalTokens)
+    assertEquals(1, summary.aiGenerationCount)
+    assertEquals(1, summary.syncSuccessCount)
+    assertEquals(2, summary.syncTotalCount)
+    assertEquals(50, summary.syncSuccessRatePercent)
+
+    val w1 = summary.perWidgetStats.single()
+    assertEquals("Weather Pro", w1.widgetTitle)
+    assertEquals(200L, w1.avgApiLatencyMs)
+    assertEquals(50, w1.syncSuccessRatePercent)
+    assertEquals(700, w1.totalTokens)
   }
 }

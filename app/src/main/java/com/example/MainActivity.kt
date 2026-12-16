@@ -89,6 +89,8 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
   val pinnedCounts by viewModel.pinnedCounts.collectAsStateWithLifecycle()
   val providerSettings by viewModel.providerSettings.collectAsStateWithLifecycle()
   val providerTests by viewModel.providerTests.collectAsStateWithLifecycle()
+  val telemetryRecords by viewModel.telemetryRecords.collectAsStateWithLifecycle()
+  val telemetrySummary by viewModel.telemetrySummary.collectAsStateWithLifecycle()
 
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -164,6 +166,8 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
               StudioScreen(
                 studioState = studioState,
                 providerSettings = providerSettings,
+                telemetrySummary = telemetrySummary,
+                telemetryRecords = telemetryRecords,
                 onPromptChanged = viewModel::onPromptChanged,
                 onRefineChanged = viewModel::onRefineChanged,
                 onSizeSelected = viewModel::onPreferredSizeSelected,
@@ -182,6 +186,8 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                 onToggleInspector = viewModel::setInspectorVisible,
                 onSaveMeta = viewModel::updateBlueprintMetadata,
                 onApplyRawJson = viewModel::applyRawJsonUpdate,
+                onRunSyncProbe = viewModel::runTelemetrySyncProbe,
+                onClearTelemetry = viewModel::clearTelemetry,
                 onShowMessage = viewModel::showSnackbar,
               )
 

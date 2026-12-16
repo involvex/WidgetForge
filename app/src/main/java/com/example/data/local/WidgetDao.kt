@@ -37,4 +37,18 @@ interface WidgetDao {
 
   @Query("DELETE FROM pinned_widget_instances WHERE appWidgetId = :appWidgetId")
   suspend fun deletePinnedInstance(appWidgetId: Int)
+
+  @Query("SELECT * FROM widget_telemetry_events ORDER BY timestamp DESC LIMIT 200")
+  fun observeRecentTelemetry(): Flow<List<WidgetTelemetryEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertTelemetry(entity: WidgetTelemetryEntity)
+
+  @Query(
+    "DELETE FROM widget_telemetry_events WHERE id NOT IN (SELECT id FROM widget_telemetry_events ORDER BY timestamp DESC LIMIT 200)"
+  )
+  suspend fun trimOldTelemetry()
+
+  @Query("DELETE FROM widget_telemetry_events")
+  suspend fun clearAllTelemetry()
 }

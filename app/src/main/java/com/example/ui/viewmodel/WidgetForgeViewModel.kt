@@ -20,6 +20,10 @@ import com.example.glance.PinWidgetOutcome
 import com.example.glance.WidgetPinHelper
 import com.example.glance.WidgetSyncWorker
 import com.example.model.PollingIntervalHelper
+import com.example.model.TelemetryAggregator
+import com.example.model.TelemetryEventType
+import com.example.model.TelemetryRecord
+import com.example.model.TelemetrySummary
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -106,6 +111,20 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       SharingStarted.WhileSubscribed(5000),
       ProviderSettingsState(),
     )
+
+  val telemetryRecords: StateFlow<List<TelemetryRecord>> =
+    repository
+      .observeRecentTelemetry()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  val telemetrySummary: StateFlow<TelemetrySummary> =
+    telemetryRecords
+      .map { TelemetryAggregator.summarize(it) }
+      .stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        TelemetryAggregator.summarize(emptyList()),
+      )
 
   private val _studioState = MutableStateFlow(StudioUiState())
   val studioState: StateFlow<StudioUiState> = _studioState.asStateFlow()
@@ -311,8 +330,10 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
             GenerationStatus.Generating("Sending prompt to ${activeProfile.type.displayName}…"),
         )
       }
+      var capturedMetrics = com.example.ai.AiGenerationMetrics()
+      var capturedError: String? = null
       val result =
-        aiGenerator.generateWidget(
+        aiGenerator.generateWidgetWithMetrics(
           prompt = prompt,
           profile = activeProfile,
           preferredSize = preferredSize,
@@ -320,9 +341,14 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           onProgress = { stage ->
             _studioState.update { it.copy(generationStatus = GenerationStatus.Generating(stage)) }
           },
+          onMetrics = { metrics, _, err ->
+            capturedMetrics = metrics
+            capturedError = err
+          },
         )
       result
-        .onSuccess { generated ->
+        .onSuccess { output ->
+          val generated = output.blueprint
           val resolvedCategory =
             overrideCategory
               ?: if (generated.category == WidgetCategory.GENERAL) {
@@ -341,6 +367,20 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
               theme = selectedThemePreset?.theme ?: generated.theme,
             )
           repository.saveBlueprint(finalBlueprint)
+          repository.recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.AI_GENERATION,
+              widgetId = finalBlueprint.id,
+              widgetTitle = finalBlueprint.title,
+              providerOrEndpoint =
+                "${activeProfile.type.displayName} (${output.metrics.modelUsed})",
+              latencyMs = output.metrics.latencyMs,
+              promptTokens = output.metrics.promptTokens,
+              outputTokens = output.metrics.outputTokens,
+              totalTokens = output.metrics.totalTokens,
+              success = true,
+            )
+          )
           _studioState.update {
             it.copy(
               activeBlueprint = finalBlueprint,
@@ -365,6 +405,21 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           }
         }
         .onFailure { err ->
+          repository.recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.AI_GENERATION,
+              widgetId = null,
+              widgetTitle = prompt.take(36),
+              providerOrEndpoint =
+                "${activeProfile.type.displayName} (${capturedMetrics.modelUsed})",
+              latencyMs = capturedMetrics.latencyMs,
+              promptTokens = capturedMetrics.promptTokens,
+              outputTokens = capturedMetrics.outputTokens,
+              totalTokens = capturedMetrics.totalTokens,
+              success = false,
+              errorMessage = capturedError ?: err.localizedMessage,
+            )
+          )
           Log.e(TAG, "Widget generation failed", err)
           _studioState.update {
             it.copy(
@@ -389,8 +444,10 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
             GenerationStatus.Generating("Refining widget with ${activeProfile.type.displayName}…")
         )
       }
+      var capturedMetrics = com.example.ai.AiGenerationMetrics()
+      var capturedError: String? = null
       val result =
-        aiGenerator.generateWidget(
+        aiGenerator.generateWidgetWithMetrics(
           prompt = refinePrompt,
           profile = activeProfile,
           preferredSize = _studioState.value.preferredSize,
@@ -398,10 +455,29 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           onProgress = { stage ->
             _studioState.update { it.copy(generationStatus = GenerationStatus.Generating(stage)) }
           },
+          onMetrics = { metrics, _, err ->
+            capturedMetrics = metrics
+            capturedError = err
+          },
         )
       result
-        .onSuccess { updated ->
+        .onSuccess { output ->
+          val updated = output.blueprint
           repository.saveBlueprint(updated)
+          repository.recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.AI_GENERATION,
+              widgetId = updated.id,
+              widgetTitle = updated.title,
+              providerOrEndpoint =
+                "${activeProfile.type.displayName} (${output.metrics.modelUsed})",
+              latencyMs = output.metrics.latencyMs,
+              promptTokens = output.metrics.promptTokens,
+              outputTokens = output.metrics.outputTokens,
+              totalTokens = output.metrics.totalTokens,
+              success = true,
+            )
+          )
           _studioState.update {
             it.copy(
               activeBlueprint = updated,
@@ -419,6 +495,21 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           }
         }
         .onFailure { err ->
+          repository.recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.AI_GENERATION,
+              widgetId = current.id,
+              widgetTitle = current.title,
+              providerOrEndpoint =
+                "${activeProfile.type.displayName} (${capturedMetrics.modelUsed})",
+              latencyMs = capturedMetrics.latencyMs,
+              promptTokens = capturedMetrics.promptTokens,
+              outputTokens = capturedMetrics.outputTokens,
+              totalTokens = capturedMetrics.totalTokens,
+              success = false,
+              errorMessage = capturedError ?: err.localizedMessage,
+            )
+          )
           Log.e(TAG, "Widget refinement failed", err)
           _studioState.update {
             it.copy(
@@ -763,6 +854,52 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       } catch (e: CancellationException) {
         throw e
       }
+    }
+  }
+
+  fun clearTelemetry() {
+    viewModelScope.launch {
+      repository.clearAllTelemetry()
+      showSnackbar("Telemetry logs cleared")
+    }
+  }
+
+  fun runTelemetrySyncProbe() {
+    val active = _studioState.value.activeBlueprint
+    viewModelScope.launch {
+      _studioState.update { it.copy(isFetchingApi = true) }
+      val refreshedPinned = repository.refreshAllPinnedApis()
+      if (refreshedPinned.isNotEmpty()) {
+        val app = getApplication<Application>()
+        val manager = GlanceAppWidgetManager(app)
+        for (instance in refreshedPinned) {
+          runCatching {
+            val glanceId = manager.getGlanceIdBy(instance.appWidgetId)
+            ForgeGlanceWidget(slotClass = instance.slotClass).update(app, glanceId)
+          }
+        }
+      }
+      if (active?.dataSource != null) {
+        repository
+          .fetchPreviewApiData(active)
+          .onSuccess { data ->
+            _studioState.update {
+              it.copy(
+                previewApiData = data,
+                lastApiFetchAt = System.currentTimeMillis(),
+              )
+            }
+          }
+      }
+      _studioState.update { it.copy(isFetchingApi = false) }
+      val msg =
+        when {
+          refreshedPinned.isNotEmpty() ->
+            "Synced ${refreshedPinned.size} pinned widget(s)"
+          active?.dataSource != null -> "Probed ${active.title} API endpoint"
+          else -> "Pin or open an API-connected widget to probe sync latency"
+        }
+      showSnackbar(msg)
     }
   }
 

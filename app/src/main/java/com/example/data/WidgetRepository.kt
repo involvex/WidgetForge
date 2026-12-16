@@ -5,12 +5,16 @@ import com.example.data.local.PinnedWidgetInstanceEntity
 import com.example.data.local.WidgetBlueprintEntity
 import com.example.data.local.WidgetDao
 import com.example.data.local.WidgetDatabase
+import com.example.data.local.WidgetTelemetryEntity
 import com.example.data.remote.WidgetApiFetcher
+import com.example.model.TelemetryEventType
+import com.example.model.TelemetryRecord
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetEngine
 import com.example.model.WidgetStateValue
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -40,6 +44,51 @@ class WidgetRepository(
     dao.observeAllPinnedInstances().map { list ->
       list.groupingBy { it.blueprintId }.eachCount()
     }
+
+  fun observeRecentTelemetry(): Flow<List<TelemetryRecord>> =
+    dao.observeRecentTelemetry().map { rows ->
+      rows.map { row ->
+        TelemetryRecord(
+          id = row.id,
+          eventType =
+            runCatching { TelemetryEventType.valueOf(row.eventType) }
+              .getOrDefault(TelemetryEventType.API_PREVIEW),
+          widgetId = row.widgetId,
+          widgetTitle = row.widgetTitle,
+          providerOrEndpoint = row.providerOrEndpoint,
+          latencyMs = row.latencyMs,
+          promptTokens = row.promptTokens,
+          outputTokens = row.outputTokens,
+          totalTokens = row.totalTokens,
+          success = row.success,
+          errorMessage = row.errorMessage,
+          timestamp = row.timestamp,
+        )
+      }
+    }
+
+  suspend fun recordTelemetry(record: TelemetryRecord) =
+    withContext(Dispatchers.IO) {
+      dao.insertTelemetry(
+        WidgetTelemetryEntity(
+          eventType = record.eventType.name,
+          widgetId = record.widgetId,
+          widgetTitle = record.widgetTitle,
+          providerOrEndpoint = record.providerOrEndpoint,
+          latencyMs = record.latencyMs,
+          promptTokens = record.promptTokens,
+          outputTokens = record.outputTokens,
+          totalTokens = record.totalTokens,
+          success = record.success,
+          errorMessage = record.errorMessage,
+          timestamp = record.timestamp,
+        )
+      )
+      dao.trimOldTelemetry()
+    }
+
+  suspend fun clearAllTelemetry() =
+    withContext(Dispatchers.IO) { dao.clearAllTelemetry() }
 
   suspend fun getBlueprint(id: String): WidgetBlueprint? =
     withContext(Dispatchers.IO) {
@@ -133,14 +182,43 @@ class WidgetRepository(
       val instance = dao.getPinnedInstance(appWidgetId) ?: return@withContext false
       val blueprint = getBlueprint(instance.blueprintId) ?: return@withContext false
       val ds = blueprint.dataSource ?: return@withContext false
-      val fetched = apiFetcher.fetchData(ds).getOrNull() ?: return@withContext false
-      dao.upsertPinnedInstance(
-        instance.copy(
-          cachedApiDataJson = WidgetBlueprintCodec.stringMapToJson(fetched),
-          lastApiFetchAt = System.currentTimeMillis(),
-        )
+      val outcome = apiFetcher.fetchDataTimed(ds)
+      val host = extractHost(ds.url)
+      outcome.result.fold(
+        onSuccess = { fetched ->
+          dao.upsertPinnedInstance(
+            instance.copy(
+              cachedApiDataJson = WidgetBlueprintCodec.stringMapToJson(fetched),
+              lastApiFetchAt = System.currentTimeMillis(),
+            )
+          )
+          recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.BACKGROUND_SYNC,
+              widgetId = blueprint.id,
+              widgetTitle = blueprint.title,
+              providerOrEndpoint = host,
+              latencyMs = outcome.latencyMs,
+              success = true,
+            )
+          )
+          true
+        },
+        onFailure = { err ->
+          recordTelemetry(
+            TelemetryRecord(
+              eventType = TelemetryEventType.BACKGROUND_SYNC,
+              widgetId = blueprint.id,
+              widgetTitle = blueprint.title,
+              providerOrEndpoint = host,
+              latencyMs = outcome.latencyMs,
+              success = false,
+              errorMessage = err.localizedMessage ?: "Network error",
+            )
+          )
+          false
+        },
       )
-      true
     }
 
   suspend fun refreshAllPinnedApis(): List<PinnedWidgetInstanceEntity> =
@@ -150,14 +228,42 @@ class WidgetRepository(
       for (instance in all) {
         val blueprint = getBlueprint(instance.blueprintId) ?: continue
         val ds = blueprint.dataSource ?: continue
-        val fetched = apiFetcher.fetchData(ds).getOrNull() ?: continue
-        val updated =
-          instance.copy(
-            cachedApiDataJson = WidgetBlueprintCodec.stringMapToJson(fetched),
-            lastApiFetchAt = System.currentTimeMillis(),
-          )
-        dao.upsertPinnedInstance(updated)
-        updatedList.add(updated)
+        val outcome = apiFetcher.fetchDataTimed(ds)
+        val host = extractHost(ds.url)
+        outcome.result.fold(
+          onSuccess = { fetched ->
+            val updated =
+              instance.copy(
+                cachedApiDataJson = WidgetBlueprintCodec.stringMapToJson(fetched),
+                lastApiFetchAt = System.currentTimeMillis(),
+              )
+            dao.upsertPinnedInstance(updated)
+            updatedList.add(updated)
+            recordTelemetry(
+              TelemetryRecord(
+                eventType = TelemetryEventType.BACKGROUND_SYNC,
+                widgetId = blueprint.id,
+                widgetTitle = blueprint.title,
+                providerOrEndpoint = host,
+                latencyMs = outcome.latencyMs,
+                success = true,
+              )
+            )
+          },
+          onFailure = { err ->
+            recordTelemetry(
+              TelemetryRecord(
+                eventType = TelemetryEventType.BACKGROUND_SYNC,
+                widgetId = blueprint.id,
+                widgetTitle = blueprint.title,
+                providerOrEndpoint = host,
+                latencyMs = outcome.latencyMs,
+                success = false,
+                errorMessage = err.localizedMessage ?: "Network error",
+              )
+            )
+          },
+        )
       }
       updatedList
     }
@@ -172,8 +278,24 @@ class WidgetRepository(
 
   suspend fun fetchPreviewApiData(blueprint: WidgetBlueprint): Result<Map<String, String>> {
     val ds = blueprint.dataSource ?: return Result.success(emptyMap())
-    return apiFetcher.fetchData(ds)
+    val outcome = apiFetcher.fetchDataTimed(ds)
+    val host = extractHost(ds.url)
+    recordTelemetry(
+      TelemetryRecord(
+        eventType = TelemetryEventType.API_PREVIEW,
+        widgetId = blueprint.id,
+        widgetTitle = blueprint.title,
+        providerOrEndpoint = host,
+        latencyMs = outcome.latencyMs,
+        success = outcome.result.isSuccess,
+        errorMessage = outcome.result.exceptionOrNull()?.localizedMessage,
+      )
+    )
+    return outcome.result
   }
+
+  private fun extractHost(url: String): String =
+    runCatching { URI(url).host ?: url }.getOrDefault(url)
 
   companion object {
     @Volatile private var INSTANCE: WidgetRepository? = null

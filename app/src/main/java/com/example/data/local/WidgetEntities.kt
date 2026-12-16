@@ -24,3 +24,19 @@ data class PinnedWidgetInstanceEntity(
   val cachedApiDataJson: String,
   val lastApiFetchAt: Long?,
 )
+
+@Entity(tableName = "widget_telemetry_events")
+data class WidgetTelemetryEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+  val eventType: String,
+  val widgetId: String?,
+  val widgetTitle: String,
+  val providerOrEndpoint: String,
+  val latencyMs: Long,
+  val promptTokens: Int,
+  val outputTokens: Int,
+  val totalTokens: Int,
+  val success: Boolean,
+  val errorMessage: String?,
+  val timestamp: Long,
+)

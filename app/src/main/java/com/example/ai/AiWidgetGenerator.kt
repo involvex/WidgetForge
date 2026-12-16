@@ -50,6 +50,27 @@ private val TRANSIENT_SERVER_ERROR_PHRASES =
     "deadline exceeded",
   )
 
+data class AiGenerationMetrics(
+  val latencyMs: Long = 0L,
+  val promptTokens: Int = 0,
+  val outputTokens: Int = 0,
+  val totalTokens: Int = 0,
+  val modelUsed: String = "",
+)
+
+data class AiWidgetOutput(
+  val blueprint: WidgetBlueprint,
+  val metrics: AiGenerationMetrics,
+)
+
+private data class RawAiPayload(
+  val text: String,
+  val promptTokens: Int = 0,
+  val outputTokens: Int = 0,
+  val totalTokens: Int = 0,
+  val modelUsed: String = "",
+)
+
 class AiWidgetGenerator(
   private val httpClient: OkHttpClient =
     OkHttpClient.Builder()
@@ -85,10 +106,27 @@ class AiWidgetGenerator(
     preferredSize: WidgetSizePreset?,
     existingBlueprint: WidgetBlueprint?,
     onProgress: (String) -> Unit = {},
-  ): Result<WidgetBlueprint> {
+  ): Result<WidgetBlueprint> =
+    generateWidgetWithMetrics(
+      prompt = prompt,
+      profile = profile,
+      preferredSize = preferredSize,
+      existingBlueprint = existingBlueprint,
+      onProgress = onProgress,
+    ).map { it.blueprint }
+
+  suspend fun generateWidgetWithMetrics(
+    prompt: String,
+    profile: ProviderProfile,
+    preferredSize: WidgetSizePreset?,
+    existingBlueprint: WidgetBlueprint?,
+    onProgress: (String) -> Unit = {},
+    onMetrics: (AiGenerationMetrics, Boolean, String?) -> Unit = { _, _, _ -> },
+  ): Result<AiWidgetOutput> {
+    val startMs = System.currentTimeMillis()
     val fullPrompt = WidgetPromptContract.buildUserPrompt(prompt, preferredSize, existingBlueprint)
     return try {
-      val rawJson =
+      val payload =
         when (profile.type) {
           AiProviderType.BUILT_IN_GEMINI -> generateWithBuiltInGemini(fullPrompt, onProgress)
           AiProviderType.OPENAI,
@@ -98,26 +136,59 @@ class AiWidgetGenerator(
           AiProviderType.GEMINI_BYOK -> generateWithGeminiRestKey(fullPrompt, profile, onProgress)
         }
 
-      if (rawJson.isBlank()) {
-        return Result.failure(IllegalStateException("AI provider returned an empty response."))
+      val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+      val metrics =
+        AiGenerationMetrics(
+          latencyMs = elapsedMs,
+          promptTokens = payload.promptTokens,
+          outputTokens = payload.outputTokens,
+          totalTokens =
+            if (payload.totalTokens > 0) payload.totalTokens
+            else payload.promptTokens + payload.outputTokens,
+          modelUsed = payload.modelUsed.ifBlank { profile.modelId.ifBlank { profile.type.defaultModel } },
+        )
+
+      if (payload.text.isBlank()) {
+        val err = IllegalStateException("AI provider returned an empty response.")
+        onMetrics(metrics, false, err.message)
+        return Result.failure(err)
       }
-      WidgetBlueprintCodec.fromJson(rawJson, fallbackPrompt = prompt).map { parsed ->
-        if (existingBlueprint != null) {
-          parsed.copy(
-            id = existingBlueprint.id,
-            createdAt = existingBlueprint.createdAt,
-            prompt = prompt,
-          )
-        } else {
-          parsed
+      val parsedResult =
+        WidgetBlueprintCodec.fromJson(payload.text, fallbackPrompt = prompt).map { parsed ->
+          val bp =
+            if (existingBlueprint != null) {
+              parsed.copy(
+                id = existingBlueprint.id,
+                createdAt = existingBlueprint.createdAt,
+                prompt = prompt,
+              )
+            } else {
+              parsed
+            }
+          AiWidgetOutput(blueprint = bp, metrics = metrics)
         }
-      }
+      parsedResult
+        .onSuccess { onMetrics(metrics, true, null) }
+        .onFailure { err -> onMetrics(metrics, false, err.localizedMessage) }
+      parsedResult
     } catch (e: TimeoutCancellationException) {
+      val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+      onMetrics(
+        AiGenerationMetrics(latencyMs = elapsedMs, modelUsed = profile.modelId.ifBlank { profile.type.defaultModel }),
+        false,
+        "Timed out",
+      )
       Log.e(TAG, "Widget generation timed out", e)
       Result.failure(Exception("Widget generation timed out. Try again or switch provider."))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+      onMetrics(
+        AiGenerationMetrics(latencyMs = elapsedMs, modelUsed = profile.modelId.ifBlank { profile.type.defaultModel }),
+        false,
+        e.localizedMessage,
+      )
       Log.e(TAG, "Widget generation failed", e)
       Result.failure(e)
     }
@@ -128,7 +199,7 @@ class AiWidgetGenerator(
       when (profile.type) {
         AiProviderType.BUILT_IN_GEMINI -> {
           val reply =
-            runGeminiWithFallback { model ->
+            runGeminiWithFallback { model, _ ->
               model.generateContent("Return {\"status\":\"ok\"} as JSON.").text.orEmpty()
             }
           if (reply.isNotBlank()) Result.success("Connected to Built-in Gemini")
@@ -136,33 +207,33 @@ class AiWidgetGenerator(
         }
         AiProviderType.OPENAI,
         AiProviderType.CUSTOM_OPENAI_COMPATIBLE -> {
-          val text =
+          val payload =
             callOpenAiEndpoint(
               userPrompt = "Reply with {\"status\":\"ok\"}",
               systemPrompt = "Return valid JSON only.",
               profile = profile,
             )
-          if (text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
+          if (payload.text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
           else Result.failure(Exception("Empty response from endpoint"))
         }
         AiProviderType.ANTHROPIC -> {
-          val text =
+          val payload =
             callAnthropicEndpoint(
               userPrompt = "Reply with {\"status\":\"ok\"}",
               systemPrompt = "Return valid JSON only.",
               profile = profile,
             )
-          if (text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
+          if (payload.text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
           else Result.failure(Exception("Empty response from Anthropic"))
         }
         AiProviderType.GEMINI_BYOK -> {
-          val text =
+          val payload =
             callGeminiRestEndpoint(
               userPrompt = "Reply with {\"status\":\"ok\"}",
               systemPrompt = "Return valid JSON only.",
               profile = profile,
             )
-          if (text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
+          if (payload.text.isNotBlank()) Result.success("Connected to ${profile.modelId}")
           else Result.failure(Exception("Empty response from Gemini API"))
         }
       }
@@ -177,11 +248,14 @@ class AiWidgetGenerator(
   private suspend fun generateWithBuiltInGemini(
     prompt: String,
     onProgress: (String) -> Unit,
-  ): String {
+  ): RawAiPayload {
     onProgress("Connecting to Built-in Gemini…")
-    return runGeminiWithFallback { model ->
+    return runGeminiWithFallback { model, modelName ->
       val buffer = StringBuilder()
       var announcedBuilding = false
+      var promptTokens = 0
+      var outputTokens = 0
+      var totalTokens = 0
       model.generateContentStream(prompt).collect { chunk ->
         val delta = chunk.text
         if (!delta.isNullOrEmpty()) {
@@ -191,14 +265,27 @@ class AiWidgetGenerator(
             onProgress("Composing widget layout & actions…")
           }
         }
+        chunk.usageMetadata?.let { meta ->
+          promptTokens = meta.promptTokenCount
+          outputTokens = meta.candidatesTokenCount ?: 0
+          totalTokens = meta.totalTokenCount
+        }
       }
-      buffer.toString()
+      RawAiPayload(
+        text = buffer.toString(),
+        promptTokens = promptTokens,
+        outputTokens = outputTokens,
+        totalTokens = totalTokens,
+        modelUsed = modelName,
+      )
     }
   }
 
-  private suspend fun <T> runGeminiWithFallback(block: suspend (GenerativeModel) -> T): T {
+  private suspend fun <T> runGeminiWithFallback(
+    block: suspend (GenerativeModel, String) -> T
+  ): T {
     try {
-      return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryGeminiModel) }
+      return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryGeminiModel, "gemini-4-hydrogen") }
     } catch (e: TimeoutCancellationException) {
       currentCoroutineContext().ensureActive()
       Log.w(TAG, "Primary Gemini model timed out; failing over to flash-lite", e)
@@ -210,7 +297,7 @@ class AiWidgetGenerator(
       }
       Log.w(TAG, "Primary Gemini model hit transient error; failing over to flash-lite", e)
     }
-    return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackGeminiModel) }
+    return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackGeminiModel, "gemini-3.5-flash-lite") }
   }
 
   private fun isTransientAiFailure(e: Exception): Boolean {
@@ -232,7 +319,7 @@ class AiWidgetGenerator(
     prompt: String,
     profile: ProviderProfile,
     onProgress: (String) -> Unit,
-  ): String {
+  ): RawAiPayload {
     onProgress("Generating via ${profile.modelId}…")
     return callOpenAiEndpoint(
       userPrompt = prompt,
@@ -245,7 +332,7 @@ class AiWidgetGenerator(
     userPrompt: String,
     systemPrompt: String,
     profile: ProviderProfile,
-  ): String =
+  ): RawAiPayload =
     withContext(Dispatchers.IO) {
       if (profile.type.requiresKey && profile.apiKey.isBlank()) {
         error("Enter an API key for ${profile.type.displayName} in Providers.")
@@ -257,9 +344,10 @@ class AiWidgetGenerator(
       val endpoint =
         if (baseUrl.endsWith("/chat/completions")) baseUrl else "$baseUrl/chat/completions"
 
+      val modelId = profile.modelId.ifBlank { profile.type.defaultModel }
       val bodyJson =
         JSONObject().apply {
-          put("model", profile.modelId.ifBlank { profile.type.defaultModel })
+          put("model", modelId)
           put(
             "messages",
             JSONArray().apply {
@@ -296,7 +384,17 @@ class AiWidgetGenerator(
         val choices = json.optJSONArray("choices")
         val first = choices?.optJSONObject(0)
         val message = first?.optJSONObject("message")
-        message?.optString("content").orEmpty()
+        val usage = json.optJSONObject("usage")
+        val promptTokens = usage?.optInt("prompt_tokens", 0) ?: 0
+        val outputTokens = usage?.optInt("completion_tokens", 0) ?: 0
+        val totalTokens = usage?.optInt("total_tokens", promptTokens + outputTokens) ?: 0
+        RawAiPayload(
+          text = message?.optString("content").orEmpty(),
+          promptTokens = promptTokens,
+          outputTokens = outputTokens,
+          totalTokens = totalTokens,
+          modelUsed = modelId,
+        )
       }
     }
 
@@ -304,7 +402,7 @@ class AiWidgetGenerator(
     prompt: String,
     profile: ProviderProfile,
     onProgress: (String) -> Unit,
-  ): String {
+  ): RawAiPayload {
     onProgress("Generating via ${profile.modelId}…")
     return callAnthropicEndpoint(
       userPrompt = prompt,
@@ -317,7 +415,7 @@ class AiWidgetGenerator(
     userPrompt: String,
     systemPrompt: String,
     profile: ProviderProfile,
-  ): String =
+  ): RawAiPayload =
     withContext(Dispatchers.IO) {
       if (profile.apiKey.isBlank()) {
         error("Enter your Anthropic API key in Providers.")
@@ -325,9 +423,10 @@ class AiWidgetGenerator(
       val baseUrl = profile.baseUrl.trimEnd('/')
       val endpoint = if (baseUrl.endsWith("/messages")) baseUrl else "$baseUrl/messages"
 
+      val modelId = profile.modelId.ifBlank { profile.type.defaultModel }
       val bodyJson =
         JSONObject().apply {
-          put("model", profile.modelId.ifBlank { profile.type.defaultModel })
+          put("model", modelId)
           put("max_tokens", 4096)
           put("system", systemPrompt)
           put(
@@ -359,7 +458,16 @@ class AiWidgetGenerator(
         val json = JSONObject(raw)
         val contentArr = json.optJSONArray("content")
         val first = contentArr?.optJSONObject(0)
-        first?.optString("text").orEmpty()
+        val usage = json.optJSONObject("usage")
+        val promptTokens = usage?.optInt("input_tokens", 0) ?: 0
+        val outputTokens = usage?.optInt("output_tokens", 0) ?: 0
+        RawAiPayload(
+          text = first?.optString("text").orEmpty(),
+          promptTokens = promptTokens,
+          outputTokens = outputTokens,
+          totalTokens = promptTokens + outputTokens,
+          modelUsed = modelId,
+        )
       }
     }
 
@@ -367,7 +475,7 @@ class AiWidgetGenerator(
     prompt: String,
     profile: ProviderProfile,
     onProgress: (String) -> Unit,
-  ): String {
+  ): RawAiPayload {
     onProgress("Generating via Gemini API Key…")
     return callGeminiRestEndpoint(
       userPrompt = prompt,
@@ -380,7 +488,7 @@ class AiWidgetGenerator(
     userPrompt: String,
     systemPrompt: String,
     profile: ProviderProfile,
-  ): String =
+  ): RawAiPayload =
     withContext(Dispatchers.IO) {
       if (profile.apiKey.isBlank()) {
         error("Enter your Gemini API key in Providers (or switch to Built-in Gemini).")
@@ -432,7 +540,17 @@ class AiWidgetGenerator(
         val candidates = json.optJSONArray("candidates")
         val content = candidates?.optJSONObject(0)?.optJSONObject("content")
         val parts = content?.optJSONArray("parts")
-        parts?.optJSONObject(0)?.optString("text").orEmpty()
+        val usage = json.optJSONObject("usageMetadata")
+        val promptTokens = usage?.optInt("promptTokenCount", 0) ?: 0
+        val outputTokens = usage?.optInt("candidatesTokenCount", 0) ?: 0
+        val totalTokens = usage?.optInt("totalTokenCount", promptTokens + outputTokens) ?: 0
+        RawAiPayload(
+          text = parts?.optJSONObject(0)?.optString("text").orEmpty(),
+          promptTokens = promptTokens,
+          outputTokens = outputTokens,
+          totalTokens = totalTokens,
+          modelUsed = model,
+        )
       }
     }
 
