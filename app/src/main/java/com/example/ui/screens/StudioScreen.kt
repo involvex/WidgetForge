@@ -37,8 +37,11 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -100,6 +103,8 @@ fun StudioScreen(
   onClearWidget: () -> Unit,
   onPreviewAction: (WidgetAction) -> Unit,
   onRefreshApi: () -> Unit,
+  onToggleSimulationMode: (Boolean) -> Unit,
+  onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
   onOpenProviders: () -> Unit,
   onOpenTemplates: () -> Unit,
@@ -219,6 +224,8 @@ fun StudioScreen(
           onSizeSelected = onSizeSelected,
           onPreviewAction = onPreviewAction,
           onRefreshApi = onRefreshApi,
+          onToggleSimulationMode = onToggleSimulationMode,
+          onResetSimulationState = onResetSimulationState,
           onPinToHomeScreen = onPinToHomeScreen,
           onOpenInspector = { onToggleInspector(true) },
           onNewWidget = onClearWidget,
@@ -490,10 +497,14 @@ private fun StudioActiveWorkspace(
   onSizeSelected: (WidgetSizePreset) -> Unit,
   onPreviewAction: (WidgetAction) -> Unit,
   onRefreshApi: () -> Unit,
+  onToggleSimulationMode: (Boolean) -> Unit,
+  onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
   onOpenInspector: () -> Unit,
   onNewWidget: () -> Unit,
 ) {
+  val isSimMode = studioState.isSimulationMode
+
   Column(
     modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -531,22 +542,109 @@ private fun StudioActiveWorkspace(
       }
     }
 
+    // Simulation Mode Switcher & Size Preset Row
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FilterChip(
+        selected = isSimMode,
+        onClick = { onToggleSimulationMode(true) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+        label = { Text("Live Sim") },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("studio_mode_simulate"),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.secondary,
+          ),
+      )
+      FilterChip(
+        selected = !isSimMode,
+        onClick = { onToggleSimulationMode(false) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Rounded.Visibility,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+        label = { Text("Design") },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("studio_mode_design"),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          ),
+      )
+    }
+
     SizePresetRow(selectedSize = blueprint.sizePreset, onSizeSelected = onSizeSelected)
 
     // Simulated Home Screen Canvas
     val dotColor = MaterialTheme.colorScheme.outline
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .background(MaterialTheme.colorScheme.background, RoundedCornerShape(24.dp))
-          .padding(1.dp),
+    val canvasBorder =
+      if (isSimMode) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+      else MaterialTheme.colorScheme.outline
+    Surface(
+      shape = RoundedCornerShape(24.dp),
+      color = MaterialTheme.colorScheme.background,
+      border = BorderStroke(1.dp, canvasBorder),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.background,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        // Simulation Status Strip
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .background(
+                if (isSimMode) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                else MaterialTheme.colorScheme.surface
+              )
+              .padding(horizontal = 14.dp, vertical = 8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(8.dp)
+                  .background(
+                    if (isSimMode) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    CircleShape,
+                  )
+            )
+            Text(
+              text =
+                if (isSimMode) "LIVE SIMULATION • TAP CONTROLS TO TEST"
+                else "DESIGN PREVIEW • INTERACTIONS PAUSED",
+              style = MaterialTheme.typography.labelSmall,
+              color =
+                if (isSimMode) MaterialTheme.colorScheme.secondary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Text(
+            text = blueprint.sizePreset.gridLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+
         Box(
           modifier = Modifier.fillMaxWidth().padding(18.dp),
           contentAlignment = Alignment.Center,
@@ -570,10 +668,11 @@ private fun StudioActiveWorkspace(
 
           WidgetComposePreview(
             blueprint = blueprint,
-            state = studioState.previewState,
+            state =
+              if (isSimMode) studioState.previewState else blueprint.initialState,
             apiData = studioState.previewApiData,
             lastFetchedAt = studioState.lastApiFetchAt,
-            interactive = true,
+            interactive = isSimMode,
             onAction = onPreviewAction,
             modifier = Modifier.testTag("studio_live_widget_preview"),
           )
@@ -581,53 +680,14 @@ private fun StudioActiveWorkspace(
       }
     }
 
-    // Live API Status Pill if Data Source exists
-    if (blueprint.dataSource != null) {
-      val host =
-        runCatching { URI(blueprint.dataSource.url).host ?: blueprint.dataSource.url }
-          .getOrDefault(blueprint.dataSource.url)
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "LIVE API • $host",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.secondary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = "Auto-refresh every ${blueprint.dataSource.refreshIntervalMinutes}m",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          IconButton(
-            onClick = onRefreshApi,
-            enabled = !studioState.isFetchingApi,
-            modifier = Modifier.testTag("studio_refresh_api_button"),
-          ) {
-            if (studioState.isFetchingApi) {
-              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Refresh live data",
-                tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-          }
-        }
-      }
+    // Live Simulation Console (Reset, Refresh, Live State & Event Log)
+    AnimatedVisibility(visible = isSimMode) {
+      SimulationConsoleCard(
+        blueprint = blueprint,
+        studioState = studioState,
+        onResetState = onResetSimulationState,
+        onRefreshApi = onRefreshApi,
+      )
     }
 
     // Primary Export & Inspector Action Row
@@ -668,6 +728,134 @@ private fun StudioActiveWorkspace(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text("Inspect")
+      }
+    }
+  }
+}
+
+@Composable
+private fun SimulationConsoleCard(
+  blueprint: WidgetBlueprint,
+  studioState: StudioUiState,
+  onResetState: () -> Unit,
+  onRefreshApi: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(18.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = Modifier.fillMaxWidth().testTag("studio_simulation_console"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Simulation Controls",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedButton(
+            onClick = onResetState,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("simulation_reset_button"),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.RestartAlt,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Reset", style = MaterialTheme.typography.labelMedium)
+          }
+
+          if (blueprint.dataSource != null) {
+            OutlinedButton(
+              onClick = onRefreshApi,
+              enabled = !studioState.isFetchingApi,
+              modifier = Modifier.heightIn(min = 48.dp).testTag("studio_refresh_api_button"),
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+            ) {
+              if (studioState.isFetchingApi) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.Refresh,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("Fetch Data", style = MaterialTheme.typography.labelMedium)
+            }
+          }
+        }
+      }
+
+      if (blueprint.dataSource != null) {
+        val host =
+          runCatching { URI(blueprint.dataSource.url).host ?: blueprint.dataSource.url }
+            .getOrDefault(blueprint.dataSource.url)
+        Text(
+          text = "API: $host • Refresh ${blueprint.dataSource.refreshIntervalMinutes}m",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      if (studioState.previewState.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          studioState.previewState.forEach { (key, value) ->
+            val label =
+              when (value) {
+                is com.example.model.WidgetStateValue.BoolVal -> "$key=${value.value}"
+                is com.example.model.WidgetStateValue.NumVal ->
+                  "$key=${if (value.value % 1.0 == 0.0) value.value.toLong() else value.value}"
+                is com.example.model.WidgetStateValue.StrVal -> "$key=${value.value}"
+              }
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
+          }
+        }
+      }
+
+      if (studioState.simulationLog.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          studioState.simulationLog.take(3).forEach { entry ->
+            Text(
+              text = "[${entry.timeLabel}] ${entry.summary}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
       }
     }
   }

@@ -21,6 +21,9 @@ import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetEngine
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,15 +54,23 @@ sealed interface ProviderTestStatus {
   data class Failure(val message: String) : ProviderTestStatus
 }
 
+data class SimulationEvent(
+  val id: String = UUID.randomUUID().toString(),
+  val timeLabel: String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
+  val summary: String,
+)
+
 data class StudioUiState(
   val promptInput: String = "",
   val refineInput: String = "",
   val preferredSize: WidgetSizePreset = WidgetSizePreset.WIDE_4X2,
   val activeBlueprint: WidgetBlueprint? = null,
+  val isSimulationMode: Boolean = true,
   val previewState: Map<String, WidgetStateValue> = emptyMap(),
   val previewApiData: Map<String, String> = emptyMap(),
   val lastApiFetchAt: Long? = null,
   val isFetchingApi: Boolean = false,
+  val simulationLog: List<SimulationEvent> = emptyList(),
   val generationStatus: GenerationStatus = GenerationStatus.Idle,
   val snackbarMessage: String? = null,
   val isInspectorVisible: Boolean = false,
@@ -103,10 +114,43 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     _studioState.update { it.copy(refineInput = value) }
   }
 
+  fun setSimulationMode(enabled: Boolean) {
+    _studioState.update {
+      it.copy(
+        isSimulationMode = enabled,
+        simulationLog =
+          if (enabled) {
+            appendLog(it.simulationLog, "Simulation mode enabled")
+          } else {
+            it.simulationLog
+          },
+      )
+    }
+  }
+
+  fun resetSimulationState() {
+    val bp = _studioState.value.activeBlueprint ?: return
+    _studioState.update {
+      it.copy(
+        previewState = bp.initialState,
+        simulationLog = appendLog(it.simulationLog, "Reset state to defaults"),
+      )
+    }
+  }
+
   fun onPreferredSizeSelected(size: WidgetSizePreset) {
     _studioState.update { state ->
       val updatedBlueprint = state.activeBlueprint?.copy(sizePreset = size)
-      state.copy(preferredSize = size, activeBlueprint = updatedBlueprint)
+      state.copy(
+        preferredSize = size,
+        activeBlueprint = updatedBlueprint,
+        simulationLog =
+          if (updatedBlueprint != null && state.isSimulationMode) {
+            appendLog(state.simulationLog, "Preview size → ${size.gridLabel}")
+          } else {
+            state.simulationLog
+          },
+      )
     }
     val updated = _studioState.value.activeBlueprint
     if (updated != null) {
@@ -123,6 +167,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         previewState = emptyMap(),
         previewApiData = emptyMap(),
         lastApiFetchAt = null,
+        simulationLog = emptyList(),
         generationStatus = GenerationStatus.Idle,
         refineInput = "",
         snackbarMessage = "Loaded \"${template.title}\" prompt",
@@ -139,6 +184,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         previewState = emptyMap(),
         previewApiData = emptyMap(),
         lastApiFetchAt = null,
+        simulationLog = emptyList(),
         generationStatus = GenerationStatus.Idle,
         refineInput = "",
       )
@@ -153,6 +199,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         previewState = emptyMap(),
         previewApiData = emptyMap(),
         lastApiFetchAt = null,
+        simulationLog = emptyList(),
         generationStatus = GenerationStatus.Idle,
         refineInput = "",
       )
@@ -164,9 +211,11 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       it.copy(
         activeBlueprint = blueprint,
         preferredSize = blueprint.sizePreset,
+        isSimulationMode = true,
         previewState = blueprint.initialState,
         previewApiData = emptyMap(),
         lastApiFetchAt = null,
+        simulationLog = listOf(SimulationEvent(summary = "Loaded \"${blueprint.title}\"")),
         generationStatus = GenerationStatus.Idle,
         refineInput = "",
       )
@@ -189,7 +238,8 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       _studioState.update {
         it.copy(
           promptInput = prompt,
-          generationStatus = GenerationStatus.Generating("Sending prompt to ${activeProfile.type.displayName}…"),
+          generationStatus =
+            GenerationStatus.Generating("Sending prompt to ${activeProfile.type.displayName}…"),
         )
       }
       val result =
@@ -209,9 +259,12 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
               activeBlueprint = blueprint,
               preferredSize = blueprint.sizePreset,
+              isSimulationMode = true,
               previewState = blueprint.initialState,
               previewApiData = emptyMap(),
               lastApiFetchAt = null,
+              simulationLog =
+                listOf(SimulationEvent(summary = "Simulation ready (${blueprint.sizePreset.gridLabel})")),
               generationStatus = GenerationStatus.Idle,
             )
           }
@@ -240,7 +293,8 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch {
       _studioState.update {
         it.copy(
-          generationStatus = GenerationStatus.Generating("Refining widget with ${activeProfile.type.displayName}…")
+          generationStatus =
+            GenerationStatus.Generating("Refining widget with ${activeProfile.type.displayName}…")
         )
       }
       val result =
@@ -262,6 +316,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
               preferredSize = updated.sizePreset,
               previewState = updated.initialState,
               refineInput = "",
+              simulationLog = appendLog(it.simulationLog, "Refined widget layout"),
               generationStatus = GenerationStatus.Idle,
               snackbarMessage = "Widget updated",
             )
@@ -284,9 +339,13 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
 
   fun dispatchPreviewAction(action: WidgetAction) {
     val blueprint = _studioState.value.activeBlueprint ?: return
+    if (!_studioState.value.isSimulationMode) return
     when (action) {
       WidgetAction.RefreshApi -> refreshPreviewApi()
       is WidgetAction.OpenUrl -> {
+        _studioState.update {
+          it.copy(simulationLog = appendLog(it.simulationLog, "OpenUrl → ${action.url}"))
+        }
         runCatching {
           val intent =
             Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
@@ -295,20 +354,43 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           getApplication<Application>().startActivity(intent)
         }.onFailure { showSnackbar("Could not open link: ${action.url}") }
       }
-      WidgetAction.OpenStudio -> Unit
+      WidgetAction.OpenStudio -> {
+        _studioState.update {
+          it.copy(simulationLog = appendLog(it.simulationLog, "Tapped OpenStudio action"))
+        }
+      }
       else -> {
         val nextState =
           WidgetEngine.applyAction(action, blueprint, _studioState.value.previewState)
-        _studioState.update { it.copy(previewState = nextState) }
+        val summary = describeAction(action, nextState)
+        _studioState.update {
+          it.copy(
+            previewState = nextState,
+            simulationLog = appendLog(it.simulationLog, summary),
+          )
+        }
       }
     }
   }
 
   fun refreshPreviewApi() {
     val blueprint = _studioState.value.activeBlueprint ?: return
-    if (blueprint.dataSource == null) return
+    if (blueprint.dataSource == null) {
+      _studioState.update {
+        it.copy(
+          simulationLog = appendLog(it.simulationLog, "No API endpoint configured; timestamp updated"),
+          lastApiFetchAt = System.currentTimeMillis(),
+        )
+      }
+      return
+    }
     viewModelScope.launch {
-      _studioState.update { it.copy(isFetchingApi = true) }
+      _studioState.update {
+        it.copy(
+          isFetchingApi = true,
+          simulationLog = appendLog(it.simulationLog, "Fetching live API data…"),
+        )
+      }
       repository
         .fetchPreviewApiData(blueprint)
         .onSuccess { data ->
@@ -317,12 +399,19 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
               isFetchingApi = false,
               previewApiData = data,
               lastApiFetchAt = System.currentTimeMillis(),
+              simulationLog = appendLog(it.simulationLog, "API refreshed (${data.size} bindings)"),
             )
           }
         }
         .onFailure { err ->
-          _studioState.update { it.copy(isFetchingApi = false) }
-          showSnackbar("API fetch failed: ${err.localizedMessage ?: "Network error"}")
+          val msg = err.localizedMessage ?: "Network error"
+          _studioState.update {
+            it.copy(
+              isFetchingApi = false,
+              simulationLog = appendLog(it.simulationLog, "API error: $msg"),
+            )
+          }
+          showSnackbar("API fetch failed: $msg")
         }
     }
   }
@@ -343,6 +432,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
             activeBlueprint = normalized,
             preferredSize = normalized.sizePreset,
             previewState = normalized.initialState,
+            simulationLog = appendLog(it.simulationLog, "Applied raw JSON edit"),
             isInspectorVisible = false,
             snackbarMessage = "Blueprint JSON applied",
           )
@@ -390,7 +480,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     val current = _studioState.value.activeBlueprint ?: return
     pinBlueprintToHomeScreen(
       blueprint = current,
-      runtimeState = _studioState.value.previewState,
+      runtimeState = current.initialState,
       apiData = _studioState.value.previewApiData,
     )
   }
@@ -506,4 +596,43 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
   fun consumeSnackbar() {
     _studioState.update { it.copy(snackbarMessage = null) }
   }
+
+  private fun appendLog(
+    existing: List<SimulationEvent>,
+    summary: String,
+  ): List<SimulationEvent> {
+    return (listOf(SimulationEvent(summary = summary)) + existing).take(12)
+  }
+
+  private fun describeAction(
+    action: WidgetAction,
+    nextState: Map<String, WidgetStateValue>,
+  ): String {
+    return when (action) {
+      is WidgetAction.ToggleState -> {
+        val v = (nextState[action.key] as? WidgetStateValue.BoolVal)?.value ?: false
+        "Toggle ${action.key} → $v"
+      }
+      is WidgetAction.IncrementState -> {
+        val v = (nextState[action.key] as? WidgetStateValue.NumVal)?.value ?: 0.0
+        "Increment ${action.key} → ${formatNum(v)}"
+      }
+      is WidgetAction.DecrementState -> {
+        val v = (nextState[action.key] as? WidgetStateValue.NumVal)?.value ?: 0.0
+        "Decrement ${action.key} → ${formatNum(v)}"
+      }
+      is WidgetAction.SetState -> "Set ${action.key}"
+      is WidgetAction.CycleOption -> {
+        val v = (nextState[action.key] as? WidgetStateValue.StrVal)?.value.orEmpty()
+        "Cycle ${action.key} → $v"
+      }
+      WidgetAction.ResetAllState -> "Reset all widget state"
+      WidgetAction.RefreshApi -> "Refresh API data"
+      is WidgetAction.OpenUrl -> "Open ${action.url}"
+      WidgetAction.OpenStudio -> "Open Studio"
+    }
+  }
+
+  private fun formatNum(v: Double): String =
+    if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
 }

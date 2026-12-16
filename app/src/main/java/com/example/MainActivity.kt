@@ -172,6 +172,8 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                 onClearWidget = viewModel::clearActiveWidget,
                 onPreviewAction = viewModel::dispatchPreviewAction,
                 onRefreshApi = viewModel::refreshPreviewApi,
+                onToggleSimulationMode = viewModel::setSimulationMode,
+                onResetSimulationState = viewModel::resetSimulationState,
                 onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
                 onOpenProviders = { currentTab = AppTab.PROVIDERS },
                 onOpenTemplates = { currentTab = AppTab.TEMPLATES },
