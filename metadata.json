@@ -1,0 +1,6 @@
+{
+  "name": "WidgetForge",
+  "description": "AI-powered studio to generate interactive, API-connected home screen widgets with built-in Gemini or custom AI providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
