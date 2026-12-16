@@ -3,16 +3,17 @@ package com.example.glance
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.Button
 import androidx.glance.ButtonDefaults
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -26,6 +27,8 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -54,6 +57,7 @@ import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetEngine
 import com.example.model.WidgetNode
 import com.example.model.WidgetStateValue
+import kotlin.math.roundToInt
 
 private const val TAG = "ForgeGlanceWidget"
 
@@ -62,7 +66,15 @@ class ForgeGlanceWidget(
   private val previewRuntime: PinnedWidgetRuntime? = null,
 ) : GlanceAppWidget() {
 
-  override val sizeMode: SizeMode = SizeMode.Exact
+  override val sizeMode: SizeMode =
+    SizeMode.Responsive(
+      setOf(
+        COMPACT_SIZE,
+        WIDE_SIZE,
+        TALL_SIZE,
+        LARGE_SIZE,
+      )
+    )
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val runtime =
@@ -80,6 +92,13 @@ class ForgeGlanceWidget(
         ForgeWidgetRoot(runtime = runtime, slotClass = slotClass)
       }
     }
+  }
+
+  companion object {
+    val COMPACT_SIZE = DpSize(110.dp, 110.dp)
+    val WIDE_SIZE = DpSize(240.dp, 110.dp)
+    val TALL_SIZE = DpSize(110.dp, 240.dp)
+    val LARGE_SIZE = DpSize(240.dp, 240.dp)
   }
 }
 
@@ -125,11 +144,40 @@ private data class ResolvedGlancePalette(
   val textSecondary: Color,
 )
 
+private data class WidgetResizeMetrics(
+  val isNarrowWidth: Boolean,
+  val isCompactHeight: Boolean,
+  val fontScale: Float,
+  val paddingScale: Float,
+)
+
 @Composable
 private fun ForgeWidgetRoot(
   runtime: PinnedWidgetRuntime,
   slotClass: String,
 ) {
+  val currentSize = LocalSize.current
+  val isNarrow = currentSize.width < 185.dp
+  val isCompactH = currentSize.height < 165.dp
+  val metrics =
+    WidgetResizeMetrics(
+      isNarrowWidth = isNarrow,
+      isCompactHeight = isCompactH,
+      fontScale =
+        when {
+          isNarrow && isCompactH -> 0.85f
+          isNarrow || isCompactH -> 0.92f
+          currentSize.width >= 240.dp && currentSize.height >= 240.dp -> 1.0f
+          else -> 0.96f
+        },
+      paddingScale =
+        when {
+          isNarrow && isCompactH -> 0.65f
+          isNarrow || isCompactH -> 0.8f
+          else -> 1.0f
+        },
+    )
+
   val bp = runtime.blueprint
   val completed = WidgetEngine.isCompletionActive(bp, runtime.state)
   val palette =
@@ -149,24 +197,19 @@ private fun ForgeWidgetRoot(
       textSecondary = parseHexColor(bp.theme.secondaryTextColor, Color(0xFF9BA3B4)),
     )
 
-  val cornerRadius =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      bp.theme.cornerRadiusDp.dp
-    } else {
-      bp.theme.cornerRadiusDp.dp
-    }
-
   Box(
     modifier =
       GlanceModifier.fillMaxSize()
         .background(ColorProvider(palette.background))
-        .cornerRadius(cornerRadius)
+        .cornerRadius(bp.theme.cornerRadiusDp.dp)
   ) {
     RenderGlanceNode(
       node = bp.root,
       runtime = runtime,
       palette = palette,
+      metrics = metrics,
       slotClass = slotClass,
+      isRoot = true,
       modifier = GlanceModifier.fillMaxSize(),
     )
   }
@@ -177,7 +220,9 @@ private fun RenderGlanceNode(
   node: WidgetNode,
   runtime: PinnedWidgetRuntime,
   palette: ResolvedGlancePalette,
+  metrics: WidgetResizeMetrics,
   slotClass: String,
+  isRoot: Boolean = false,
   modifier: GlanceModifier = GlanceModifier,
 ) {
   when (node) {
@@ -190,32 +235,50 @@ private fun RenderGlanceNode(
             .background(ColorProvider(palette.surface))
             .cornerRadius(node.cornerRadiusDp.dp)
       }
-      if (node.paddingDp > 0) colMod = colMod.padding(node.paddingDp.dp)
+      val scaledPadding = (node.paddingDp * metrics.paddingScale).roundToInt().coerceAtLeast(if (node.paddingDp > 0) 6 else 0)
+      val scaledSpacing = (node.spacingDp * metrics.paddingScale).roundToInt().coerceAtLeast(if (node.spacingDp > 0) 3 else 0)
+      if (scaledPadding > 0) colMod = colMod.padding(scaledPadding.dp)
+
       val align =
         when (node.horizontalAlign) {
           NodeAlign.START -> Alignment.Start
           NodeAlign.CENTER -> Alignment.CenterHorizontally
           NodeAlign.END -> Alignment.End
         }
-      Column(modifier = colMod, horizontalAlignment = align) {
-        node.children.forEachIndexed { index, child ->
-          if (child is WidgetNode.SpacerNode && child.flexible) {
-            Spacer(modifier = GlanceModifier.defaultWeight())
-          } else {
-            val childMod =
-              when (child) {
-                is WidgetNode.ColumnNode ->
-                  if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
-                is WidgetNode.RowNode ->
-                  if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
-                is WidgetNode.TextNode ->
-                  if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
-                else -> GlanceModifier
+
+      // When a multi-item widget is resized vertically small, use LazyColumn at root so content scrolls instead of clipping
+      if (isRoot && metrics.isCompactHeight && node.children.size > 3) {
+        LazyColumn(modifier = colMod, horizontalAlignment = align) {
+          itemsIndexed(node.children) { index, child ->
+            Column(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = align) {
+              RenderGlanceNode(child, runtime, palette, metrics, slotClass, false, GlanceModifier)
+              if (index < node.children.lastIndex && scaledSpacing > 0) {
+                Spacer(modifier = GlanceModifier.height(scaledSpacing.dp))
               }
-            RenderGlanceNode(child, runtime, palette, slotClass, childMod)
+            }
           }
-          if (index < node.children.lastIndex && node.spacingDp > 0) {
-            Spacer(modifier = GlanceModifier.height(node.spacingDp.dp))
+        }
+      } else {
+        Column(modifier = colMod, horizontalAlignment = align) {
+          node.children.forEachIndexed { index, child ->
+            if (child is WidgetNode.SpacerNode && child.flexible) {
+              Spacer(modifier = GlanceModifier.defaultWeight())
+            } else {
+              val childMod =
+                when (child) {
+                  is WidgetNode.ColumnNode ->
+                    if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
+                  is WidgetNode.RowNode ->
+                    if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
+                  is WidgetNode.TextNode ->
+                    if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
+                  else -> GlanceModifier
+                }
+              RenderGlanceNode(child, runtime, palette, metrics, slotClass, false, childMod)
+            }
+            if (index < node.children.lastIndex && scaledSpacing > 0) {
+              Spacer(modifier = GlanceModifier.height(scaledSpacing.dp))
+            }
           }
         }
       }
@@ -230,7 +293,10 @@ private fun RenderGlanceNode(
             .background(ColorProvider(palette.surface))
             .cornerRadius(node.cornerRadiusDp.dp)
       }
-      if (node.paddingDp > 0) rowMod = rowMod.padding(node.paddingDp.dp)
+      val scaledPadding = (node.paddingDp * metrics.paddingScale).roundToInt().coerceAtLeast(if (node.paddingDp > 0) 4 else 0)
+      val scaledSpacing = (node.spacingDp * metrics.paddingScale).roundToInt().coerceAtLeast(if (node.spacingDp > 0) 4 else 0)
+      if (scaledPadding > 0) rowMod = rowMod.padding(scaledPadding.dp)
+
       val align =
         when (node.verticalAlign) {
           NodeAlign.START -> Alignment.Top
@@ -254,17 +320,18 @@ private fun RenderGlanceNode(
                   if (child.weight > 0f) GlanceModifier.defaultWeight() else GlanceModifier
                 else -> GlanceModifier
               }
-            RenderGlanceNode(child, runtime, palette, slotClass, childMod)
+            RenderGlanceNode(child, runtime, palette, metrics, slotClass, false, childMod)
           }
-          if (index < node.children.lastIndex && node.spacingDp > 0) {
-            Spacer(modifier = GlanceModifier.width(node.spacingDp.dp))
+          if (index < node.children.lastIndex && scaledSpacing > 0) {
+            Spacer(modifier = GlanceModifier.width(scaledSpacing.dp))
           }
         }
       }
     }
 
     is WidgetNode.SpacerNode -> {
-      Spacer(modifier = modifier.height(node.sizeDp.dp).width(node.sizeDp.dp))
+      val scaled = (node.sizeDp * metrics.paddingScale).roundToInt().coerceAtLeast(2)
+      Spacer(modifier = modifier.height(scaled.dp).width(scaled.dp))
     }
 
     is WidgetNode.DividerNode -> {
@@ -292,6 +359,7 @@ private fun RenderGlanceNode(
           TextTone.ACCENT -> palette.accent
           TextTone.ON_ACCENT -> Color(0xFF061014)
         }
+      val scaledFontSp = (node.fontSizeSp * metrics.fontScale).roundToInt().coerceAtLeast(11)
       Text(
         text = resolvedText,
         modifier = modifier,
@@ -299,7 +367,7 @@ private fun RenderGlanceNode(
         style =
           TextStyle(
             color = ColorProvider(color),
-            fontSize = node.fontSizeSp.sp,
+            fontSize = scaledFontSp.sp,
             fontWeight = if (node.bold) FontWeight.Bold else FontWeight.Normal,
             fontFamily = if (node.monospace) FontFamily.Monospace else FontFamily.SansSerif,
           ),
@@ -329,7 +397,7 @@ private fun RenderGlanceNode(
           style =
             TextStyle(
               color = ColorProvider(fg),
-              fontSize = 11.sp,
+              fontSize = (11 * metrics.fontScale).roundToInt().coerceAtLeast(10).sp,
               fontWeight = FontWeight.Bold,
             ),
         )
@@ -403,7 +471,7 @@ private fun RenderGlanceNode(
               ColorProvider(
                 if (checked) palette.textSecondary else palette.textPrimary
               ),
-            fontSize = 13.sp,
+            fontSize = (13 * metrics.fontScale).roundToInt().coerceAtLeast(11).sp,
             fontWeight = if (checked) FontWeight.Normal else FontWeight.Medium,
           ),
         colors =

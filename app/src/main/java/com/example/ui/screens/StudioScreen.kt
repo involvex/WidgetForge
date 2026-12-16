@@ -102,6 +102,7 @@ fun StudioScreen(
   onRefreshApi: () -> Unit,
   onPinToHomeScreen: () -> Unit,
   onOpenProviders: () -> Unit,
+  onOpenTemplates: () -> Unit,
   onToggleInspector: (Boolean) -> Unit,
   onSaveMeta: (title: String, refreshMinutes: Int, apiUrl: String) -> Unit,
   onApplyRawJson: (String) -> Boolean,
@@ -204,10 +205,10 @@ fun StudioScreen(
           onPromptChanged = onPromptChanged,
           onSizeSelected = onSizeSelected,
           onGenerate = { onGenerate(null) },
+          onOpenTemplates = onOpenTemplates,
           onStarterClick = { starter ->
             onSizeSelected(starter.suggestedSize)
             onPromptChanged(starter.prompt)
-            onGenerate(starter.prompt)
           },
         )
       } else {
@@ -308,6 +309,7 @@ private fun StudioZeroState(
   onPromptChanged: (String) -> Unit,
   onSizeSelected: (WidgetSizePreset) -> Unit,
   onGenerate: () -> Unit,
+  onOpenTemplates: () -> Unit,
   onStarterClick: (StarterPrompt) -> Unit,
 ) {
   Column(
@@ -401,11 +403,23 @@ private fun StudioZeroState(
 
     // Starter Prompts
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(
-        text = "Starter Ideas",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Starter Ideas",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+          onClick = onOpenTemplates,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("studio_browse_templates_button"),
+        ) {
+          Text("Browse All Templates →", color = MaterialTheme.colorScheme.primary)
+        }
+      }
       WidgetPromptContract.STARTER_PROMPTS.forEach { starter ->
         Card(
           onClick = { if (!isGenerating) onStarterClick(starter) },

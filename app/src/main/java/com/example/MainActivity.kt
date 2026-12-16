@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import com.example.firebase.configureAppCheck
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.ProvidersScreen
 import com.example.ui.screens.StudioScreen
+import com.example.ui.screens.TemplatesScreen
 import com.example.ui.theme.WidgetForgeTheme
 import com.example.ui.viewmodel.WidgetForgeViewModel
 
@@ -57,6 +60,7 @@ enum class AppTab(
   val testTag: String,
 ) {
   STUDIO("Studio", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_studio"),
+  TEMPLATES("Templates", Icons.Rounded.DashboardCustomize, Icons.Outlined.DashboardCustomize, "nav_templates"),
   LIBRARY("Library", Icons.Rounded.Widgets, Icons.Outlined.Widgets, "nav_library"),
   PROVIDERS("Providers", Icons.Rounded.Hub, Icons.Outlined.Hub, "nav_providers"),
 }
@@ -170,10 +174,23 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                 onRefreshApi = viewModel::refreshPreviewApi,
                 onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
                 onOpenProviders = { currentTab = AppTab.PROVIDERS },
+                onOpenTemplates = { currentTab = AppTab.TEMPLATES },
                 onToggleInspector = viewModel::setInspectorVisible,
                 onSaveMeta = viewModel::updateBlueprintMetadata,
                 onApplyRawJson = viewModel::applyRawJsonUpdate,
                 onShowMessage = viewModel::showSnackbar,
+              )
+
+            AppTab.TEMPLATES ->
+              TemplatesScreen(
+                onPrefillPrompt = { template ->
+                  viewModel.prefillPromptFromTemplate(template)
+                  currentTab = AppTab.STUDIO
+                },
+                onPrefillAndGenerate = { template ->
+                  viewModel.generateFromTemplate(template)
+                  currentTab = AppTab.STUDIO
+                },
               )
 
             AppTab.LIBRARY ->

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiWidgetGenerator
+import com.example.ai.PromptTemplate
 import com.example.data.AiProviderType
 import com.example.data.ProviderPreferences
 import com.example.data.ProviderProfile
@@ -111,6 +112,38 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     if (updated != null) {
       viewModelScope.launch { repository.saveBlueprint(updated) }
     }
+  }
+
+  fun prefillPromptFromTemplate(template: PromptTemplate) {
+    _studioState.update {
+      it.copy(
+        promptInput = template.prompt,
+        preferredSize = template.suggestedSize,
+        activeBlueprint = null,
+        previewState = emptyMap(),
+        previewApiData = emptyMap(),
+        lastApiFetchAt = null,
+        generationStatus = GenerationStatus.Idle,
+        refineInput = "",
+        snackbarMessage = "Loaded \"${template.title}\" prompt",
+      )
+    }
+  }
+
+  fun generateFromTemplate(template: PromptTemplate) {
+    _studioState.update {
+      it.copy(
+        promptInput = template.prompt,
+        preferredSize = template.suggestedSize,
+        activeBlueprint = null,
+        previewState = emptyMap(),
+        previewApiData = emptyMap(),
+        lastApiFetchAt = null,
+        generationStatus = GenerationStatus.Idle,
+        refineInput = "",
+      )
+    }
+    generateFromPrompt(template.prompt)
   }
 
   fun clearActiveWidget() {

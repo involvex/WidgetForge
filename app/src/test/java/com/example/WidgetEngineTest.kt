@@ -100,4 +100,13 @@ class WidgetEngineTest {
       )
     assertEquals("Break", WidgetEngine.interpolate("{{state.mode}}", state, emptyMap()))
   }
+
+  @Test
+  fun promptTemplateCatalogIncludesWeatherProductivityAndAesthetics() {
+    val categories = com.example.ai.PromptTemplateCatalog.ALL_TEMPLATES.map { it.category }.toSet()
+    assertTrue(com.example.ai.TemplateCategory.WEATHER in categories)
+    assertTrue(com.example.ai.TemplateCategory.PRODUCTIVITY in categories)
+    assertTrue(com.example.ai.TemplateCategory.AESTHETICS in categories)
+    assertTrue(com.example.ai.PromptTemplateCatalog.ALL_TEMPLATES.all { it.prompt.isNotBlank() })
+  }
 }

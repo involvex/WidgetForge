@@ -75,13 +75,20 @@ object WidgetPinHelper {
         flags,
       )
 
+    val resolvedApiData =
+      if (currentApiData.isEmpty() && blueprintToPin.dataSource != null) {
+        repo.fetchPreviewApiData(blueprintToPin).getOrDefault(emptyMap())
+      } else {
+        currentApiData
+      }
+
     val previewRuntime =
       PinnedWidgetRuntime(
         appWidgetId = 0,
         blueprint = blueprintToPin,
         state = currentState,
-        apiData = currentApiData,
-        lastApiFetchAt = if (currentApiData.isNotEmpty()) System.currentTimeMillis() else null,
+        apiData = resolvedApiData,
+        lastApiFetchAt = if (resolvedApiData.isNotEmpty()) System.currentTimeMillis() else null,
       )
 
     val sent =
