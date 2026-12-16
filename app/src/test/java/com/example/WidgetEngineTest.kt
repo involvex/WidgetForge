@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.model.CompletionCondition
+import com.example.model.GlanceCodeOptions
+import com.example.model.GlanceKotlinCodeGenerator
 import com.example.model.PollingIntervalHelper
 import com.example.model.PollingUnit
 import com.example.model.TelemetryAggregator
@@ -252,5 +254,62 @@ class WidgetEngineTest {
     assertEquals(200L, w1.avgApiLatencyMs)
     assertEquals(50, w1.syncSuccessRatePercent)
     assertEquals(700, w1.totalTokens)
+  }
+
+  @Test
+  fun glanceKotlinCodeGeneratorProducesValidGlanceStructure() {
+    val blueprint =
+      WidgetBlueprint(
+        id = "bp-glance-1",
+        title = "Hydration Tracker",
+        description = "Daily glasses counter",
+        prompt = "hydration widget",
+        sizePreset = WidgetSizePreset.WIDE_4X2,
+        theme = WidgetThemePreset.CYBERPUNK_NEON.theme,
+        initialState =
+          mapOf(
+            "glasses" to WidgetStateValue.NumVal(2.0),
+            "goal_met" to WidgetStateValue.BoolVal(false),
+          ),
+        completionCondition = CompletionCondition(requiredTrueKeys = listOf("goal_met")),
+        root =
+          WidgetNode.ColumnNode(
+            paddingDp = 12,
+            children =
+              listOf(
+                WidgetNode.TextNode(text = "Glasses: {{state.glasses}}"),
+                WidgetNode.ButtonNode(
+                  label = "+1 Glass",
+                  action = WidgetAction.IncrementState("glasses", step = 1.0, max = 8.0),
+                ),
+                WidgetNode.CheckboxRowNode(label = "Goal met", stateKey = "goal_met"),
+              ),
+          ),
+      )
+
+    assertEquals("HydrationTrackerWidget", GlanceKotlinCodeGenerator.suggestedClassName(blueprint.title))
+    assertEquals("HydrationTrackerWidget.kt", GlanceKotlinCodeGenerator.suggestedFileName(blueprint))
+
+    val fullCode =
+      GlanceKotlinCodeGenerator.generate(
+        blueprint = blueprint,
+        options = GlanceCodeOptions(packageName = "dev.acme.widgets", includeReceiverAndCallbacks = true),
+      )
+
+    assertTrue(fullCode.contains("package dev.acme.widgets"))
+    assertTrue(fullCode.contains("class HydrationTrackerWidget : GlanceAppWidget()"))
+    assertTrue(fullCode.contains("class HydrationTrackerWidgetReceiver : GlanceAppWidgetReceiver()"))
+    assertTrue(fullCode.contains("class HydrationTrackerWidgetActionCallback : ActionCallback"))
+    assertTrue(fullCode.contains("Glasses: \${state_glasses}"))
+    assertTrue(fullCode.contains("coerceAtMost(8.0)"))
+    assertTrue(fullCode.contains("Color(0xFFFF2A85)"))
+
+    val uiOnlyCode =
+      GlanceKotlinCodeGenerator.generate(
+        blueprint = blueprint,
+        options = GlanceCodeOptions(packageName = "dev.acme.widgets", includeReceiverAndCallbacks = false),
+      )
+    assertFalse(uiOnlyCode.contains("GlanceAppWidgetReceiver"))
+    assertFalse(uiOnlyCode.contains("ActionCallback"))
   }
 }

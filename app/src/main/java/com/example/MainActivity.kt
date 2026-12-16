@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.firebase.configureAppCheck
+import com.example.ui.screens.GlanceCodeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.ProvidersScreen
 import com.example.ui.screens.StudioScreen
@@ -102,7 +103,9 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
     }
   }
 
-  if (currentTab != AppTab.STUDIO) {
+  val codeViewerBlueprint = studioState.codeViewerBlueprint
+
+  if (currentTab != AppTab.STUDIO && codeViewerBlueprint == null) {
     BackHandler { currentTab = AppTab.STUDIO }
   }
 
@@ -115,7 +118,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
       contentWindowInsets = WindowInsets.safeDrawing,
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       bottomBar = {
-        if (!useRail) {
+        if (!useRail && codeViewerBlueprint == null) {
           NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             AppTab.entries.forEach { tab ->
               val selected = currentTab == tab
@@ -137,7 +140,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
       },
     ) { innerPadding ->
       Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-        if (useRail) {
+        if (useRail && codeViewerBlueprint == null) {
           NavigationRail(
             containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxHeight(),
@@ -161,77 +164,89 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-          when (currentTab) {
-            AppTab.STUDIO ->
-              StudioScreen(
-                studioState = studioState,
-                providerSettings = providerSettings,
-                telemetrySummary = telemetrySummary,
-                telemetryRecords = telemetryRecords,
-                onPromptChanged = viewModel::onPromptChanged,
-                onRefineChanged = viewModel::onRefineChanged,
-                onSizeSelected = viewModel::onPreferredSizeSelected,
-                onThemeSelected = viewModel::onThemePresetSelected,
-                onGenerate = viewModel::generateFromPrompt,
-                onRefine = viewModel::refineActiveWidget,
-                onClearWidget = viewModel::clearActiveWidget,
-                onPreviewAction = viewModel::dispatchPreviewAction,
-                onRefreshApi = viewModel::refreshPreviewApi,
-                onPollingIntervalSelected = viewModel::updatePollingInterval,
-                onToggleSimulationMode = viewModel::setSimulationMode,
-                onResetSimulationState = viewModel::resetSimulationState,
-                onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
-                onOpenProviders = { currentTab = AppTab.PROVIDERS },
-                onOpenTemplates = { currentTab = AppTab.TEMPLATES },
-                onToggleInspector = viewModel::setInspectorVisible,
-                onSaveMeta = viewModel::updateBlueprintMetadata,
-                onApplyRawJson = viewModel::applyRawJsonUpdate,
-                onRunSyncProbe = viewModel::runTelemetrySyncProbe,
-                onClearTelemetry = viewModel::clearTelemetry,
-                onShowMessage = viewModel::showSnackbar,
-              )
+          if (codeViewerBlueprint != null) {
+            GlanceCodeScreen(
+              blueprint = codeViewerBlueprint,
+              onBack = viewModel::closeGlanceCode,
+              onShowMessage = viewModel::showSnackbar,
+            )
+          } else {
+            when (currentTab) {
+              AppTab.STUDIO ->
+                StudioScreen(
+                  studioState = studioState,
+                  providerSettings = providerSettings,
+                  telemetrySummary = telemetrySummary,
+                  telemetryRecords = telemetryRecords,
+                  onPromptChanged = viewModel::onPromptChanged,
+                  onRefineChanged = viewModel::onRefineChanged,
+                  onSizeSelected = viewModel::onPreferredSizeSelected,
+                  onThemeSelected = viewModel::onThemePresetSelected,
+                  onGenerate = viewModel::generateFromPrompt,
+                  onRefine = viewModel::refineActiveWidget,
+                  onClearWidget = viewModel::clearActiveWidget,
+                  onPreviewAction = viewModel::dispatchPreviewAction,
+                  onRefreshApi = viewModel::refreshPreviewApi,
+                  onPollingIntervalSelected = viewModel::updatePollingInterval,
+                  onToggleSimulationMode = viewModel::setSimulationMode,
+                  onResetSimulationState = viewModel::resetSimulationState,
+                  onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
+                  onOpenGlanceCode = {
+                    studioState.activeBlueprint?.let(viewModel::openGlanceCode)
+                  },
+                  onOpenProviders = { currentTab = AppTab.PROVIDERS },
+                  onOpenTemplates = { currentTab = AppTab.TEMPLATES },
+                  onToggleInspector = viewModel::setInspectorVisible,
+                  onSaveMeta = viewModel::updateBlueprintMetadata,
+                  onApplyRawJson = viewModel::applyRawJsonUpdate,
+                  onRunSyncProbe = viewModel::runTelemetrySyncProbe,
+                  onClearTelemetry = viewModel::clearTelemetry,
+                  onShowMessage = viewModel::showSnackbar,
+                )
 
-            AppTab.TEMPLATES ->
-              TemplatesScreen(
-                onPrefillPrompt = { template ->
-                  viewModel.prefillPromptFromTemplate(template)
-                  currentTab = AppTab.STUDIO
-                },
-                onPrefillAndGenerate = { template ->
-                  viewModel.generateFromTemplate(template)
-                  currentTab = AppTab.STUDIO
-                },
-              )
+              AppTab.TEMPLATES ->
+                TemplatesScreen(
+                  onPrefillPrompt = { template ->
+                    viewModel.prefillPromptFromTemplate(template)
+                    currentTab = AppTab.STUDIO
+                  },
+                  onPrefillAndGenerate = { template ->
+                    viewModel.generateFromTemplate(template)
+                    currentTab = AppTab.STUDIO
+                  },
+                )
 
-            AppTab.LIBRARY ->
-              LibraryScreen(
-                blueprints = savedBlueprints,
-                pinnedCounts = pinnedCounts,
-                onOpenInStudio = { bp ->
-                  viewModel.loadBlueprintIntoStudio(bp)
-                  currentTab = AppTab.STUDIO
-                },
-                onQuickUpdate = viewModel::quickUpdateBlueprint,
-                onPinToHomeScreen = { bp -> viewModel.pinBlueprintToHomeScreen(bp) },
-                onDuplicate = viewModel::duplicateBlueprint,
-                onDelete = viewModel::deleteBlueprint,
-                onImportJson = { raw ->
-                  val ok = viewModel.importBlueprintJson(raw, openInStudio = true)
-                  if (ok) currentTab = AppTab.STUDIO
-                  ok
-                },
-                onGoToStudio = { currentTab = AppTab.STUDIO },
-                onShowMessage = viewModel::showSnackbar,
-              )
+              AppTab.LIBRARY ->
+                LibraryScreen(
+                  blueprints = savedBlueprints,
+                  pinnedCounts = pinnedCounts,
+                  onOpenInStudio = { bp ->
+                    viewModel.loadBlueprintIntoStudio(bp)
+                    currentTab = AppTab.STUDIO
+                  },
+                  onOpenGlanceCode = viewModel::openGlanceCode,
+                  onQuickUpdate = viewModel::quickUpdateBlueprint,
+                  onPinToHomeScreen = { bp -> viewModel.pinBlueprintToHomeScreen(bp) },
+                  onDuplicate = viewModel::duplicateBlueprint,
+                  onDelete = viewModel::deleteBlueprint,
+                  onImportJson = { raw ->
+                    val ok = viewModel.importBlueprintJson(raw, openInStudio = true)
+                    if (ok) currentTab = AppTab.STUDIO
+                    ok
+                  },
+                  onGoToStudio = { currentTab = AppTab.STUDIO },
+                  onShowMessage = viewModel::showSnackbar,
+                )
 
-            AppTab.PROVIDERS ->
-              ProvidersScreen(
-                settings = providerSettings,
-                testStatuses = providerTests,
-                onSelectProvider = viewModel::selectProvider,
-                onSaveProfile = viewModel::saveProviderProfile,
-                onTestProvider = viewModel::testProvider,
-              )
+              AppTab.PROVIDERS ->
+                ProvidersScreen(
+                  settings = providerSettings,
+                  testStatuses = providerTests,
+                  onSelectProvider = viewModel::selectProvider,
+                  onSaveProfile = viewModel::saveProviderProfile,
+                  onTestProvider = viewModel::testProvider,
+                )
+            }
           }
         }
       }

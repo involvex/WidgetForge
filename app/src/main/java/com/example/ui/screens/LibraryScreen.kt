@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -79,6 +80,7 @@ fun LibraryScreen(
   blueprints: List<WidgetBlueprint>,
   pinnedCounts: Map<String, Int>,
   onOpenInStudio: (WidgetBlueprint) -> Unit,
+  onOpenGlanceCode: (WidgetBlueprint) -> Unit,
   onQuickUpdate: (WidgetBlueprint, Boolean) -> Unit,
   onPinToHomeScreen: (WidgetBlueprint) -> Unit,
   onDuplicate: (WidgetBlueprint) -> Unit,
@@ -377,6 +379,10 @@ fun LibraryScreen(
                 haptics.tap()
                 onOpenInStudio(blueprint)
               },
+              onOpenGlanceCode = {
+                haptics.tap()
+                onOpenGlanceCode(blueprint)
+              },
               onPin = {
                 haptics.confirm()
                 onPinToHomeScreen(blueprint)
@@ -510,6 +516,18 @@ fun LibraryScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text("Save .json File")
           }
+          OutlinedButton(
+            onClick = {
+              val chosen = target
+              exportTarget = null
+              onOpenGlanceCode(chosen)
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_view_glance_code_button"),
+          ) {
+            Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("View & Export Glance Kotlin")
+          }
         }
       },
       confirmButton = {
@@ -583,6 +601,7 @@ private fun LibraryWidgetCard(
   pinCount: Int,
   onQuickEdit: () -> Unit,
   onOpenInStudio: () -> Unit,
+  onOpenGlanceCode: () -> Unit,
   onPin: () -> Unit,
   onExport: () -> Unit,
   onDuplicate: () -> Unit,
@@ -748,6 +767,16 @@ private fun LibraryWidgetCard(
         }
 
         Row {
+          IconButton(
+            onClick = onOpenGlanceCode,
+            modifier = Modifier.testTag("library_code_${blueprint.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Code,
+              contentDescription = "View Glance Kotlin code",
+              tint = MaterialTheme.colorScheme.primary,
+            )
+          }
           IconButton(
             onClick = onExport,
             modifier = Modifier.testTag("library_export_${blueprint.id}"),

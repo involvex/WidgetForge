@@ -87,6 +87,7 @@ data class StudioUiState(
   val generationStatus: GenerationStatus = GenerationStatus.Idle,
   val snackbarMessage: String? = null,
   val isInspectorVisible: Boolean = false,
+  val codeViewerBlueprint: WidgetBlueprint? = null,
 )
 
 class WidgetForgeViewModel(application: Application) : AndroidViewModel(application) {
@@ -901,6 +902,14 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         }
       showSnackbar(msg)
     }
+  }
+
+  fun openGlanceCode(blueprint: WidgetBlueprint) {
+    _studioState.update { it.copy(codeViewerBlueprint = blueprint) }
+  }
+
+  fun closeGlanceCode() {
+    _studioState.update { it.copy(codeViewerBlueprint = null) }
   }
 
   fun showSnackbar(message: String) {

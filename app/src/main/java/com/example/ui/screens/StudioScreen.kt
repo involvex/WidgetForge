@@ -143,6 +143,7 @@ fun StudioScreen(
   onToggleSimulationMode: (Boolean) -> Unit,
   onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
+  onOpenGlanceCode: () -> Unit,
   onOpenProviders: () -> Unit,
   onOpenTemplates: () -> Unit,
   onToggleInspector: (Boolean) -> Unit,
@@ -310,6 +311,7 @@ fun StudioScreen(
             onToggleSimulationMode = onToggleSimulationMode,
             onResetSimulationState = onResetSimulationState,
             onPinToHomeScreen = onPinToHomeScreen,
+            onOpenGlanceCode = onOpenGlanceCode,
             onOpenInspector = { onToggleInspector(true) },
             onNewWidget = onClearWidget,
           )
@@ -609,6 +611,7 @@ private fun StudioActiveWorkspace(
   onToggleSimulationMode: (Boolean) -> Unit,
   onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
+  onOpenGlanceCode: () -> Unit,
   onOpenInspector: () -> Unit,
   onNewWidget: () -> Unit,
 ) {
@@ -939,17 +942,14 @@ private fun StudioActiveWorkspace(
     }
 
     // Primary Export & Inspector Action Row
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Button(
         onClick = {
           haptics.confirm()
           onPinToHomeScreen()
         },
         enabled = !isGenerating,
-        modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("studio_pin_button"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("studio_pin_button"),
         shape = RoundedCornerShape(14.dp),
         colors =
           ButtonDefaults.buttonColors(
@@ -966,22 +966,46 @@ private fun StudioActiveWorkspace(
         Text("Add to Home Screen", maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
 
-      OutlinedButton(
-        onClick = {
-          haptics.tap()
-          onOpenInspector()
-        },
-        modifier = Modifier.heightIn(min = 50.dp).testTag("studio_inspector_button"),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(
-          imageVector = Icons.Rounded.Tune,
-          contentDescription = "Inspect & edit widget JSON",
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Inspect")
+        OutlinedButton(
+          onClick = {
+            haptics.tap()
+            onOpenGlanceCode()
+          },
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_glance_code_button"),
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Code,
+            contentDescription = "View and export Glance Kotlin code",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Glance Code", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        OutlinedButton(
+          onClick = {
+            haptics.tap()
+            onOpenInspector()
+          },
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_inspector_button"),
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Tune,
+            contentDescription = "Inspect & edit widget JSON",
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Inspect JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
       }
     }
   }
