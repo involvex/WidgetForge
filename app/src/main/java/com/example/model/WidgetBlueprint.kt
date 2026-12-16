@@ -1,0 +1,157 @@
+package com.example.model
+
+enum class WidgetSizePreset(val label: String, val gridLabel: String, val widthDp: Int, val heightDp: Int) {
+  COMPACT_2X2("Compact", "2×2", 168, 168),
+  WIDE_4X2("Wide", "4×2", 320, 168),
+  LARGE_4X4("Large", "4×4", 320, 320),
+}
+
+data class WidgetTheme(
+  val backgroundColor: String = "#0E1117",
+  val surfaceColor: String = "#171B24",
+  val accentColor: String = "#00E5FF",
+  val textColor: String = "#F5F7FA",
+  val secondaryTextColor: String = "#9BA3B4",
+  val completionColor: String = "#103B2C",
+  val completionAccentColor: String = "#2EE59D",
+  val cornerRadiusDp: Int = 22,
+)
+
+sealed interface WidgetStateValue {
+  data class BoolVal(val value: Boolean) : WidgetStateValue
+
+  data class NumVal(val value: Double) : WidgetStateValue
+
+  data class StrVal(val value: String) : WidgetStateValue
+}
+
+data class WidgetDataSource(
+  val url: String,
+  val refreshIntervalMinutes: Int = 30,
+  val jsonBindings: Map<String, String> = emptyMap(),
+)
+
+data class CompletionCondition(
+  val allBooleansTrue: Boolean = false,
+  val requiredTrueKeys: List<String> = emptyList(),
+)
+
+sealed interface WidgetAction {
+  data class ToggleState(val key: String) : WidgetAction
+
+  data class IncrementState(val key: String, val step: Double = 1.0, val max: Double? = null) :
+    WidgetAction
+
+  data class DecrementState(val key: String, val step: Double = 1.0, val min: Double? = 0.0) :
+    WidgetAction
+
+  data class SetState(val key: String, val value: WidgetStateValue) : WidgetAction
+
+  data class CycleOption(val key: String, val options: List<String>) : WidgetAction
+
+  data object ResetAllState : WidgetAction
+
+  data object RefreshApi : WidgetAction
+
+  data class OpenUrl(val url: String) : WidgetAction
+
+  data object OpenStudio : WidgetAction
+}
+
+enum class NodeAlign {
+  START,
+  CENTER,
+  END,
+}
+
+enum class TextTone {
+  PRIMARY,
+  SECONDARY,
+  ACCENT,
+  ON_ACCENT,
+}
+
+enum class ButtonStyle {
+  PRIMARY,
+  SECONDARY,
+  GHOST,
+}
+
+sealed interface WidgetNode {
+  data class ColumnNode(
+    val paddingDp: Int = 0,
+    val spacingDp: Int = 8,
+    val horizontalAlign: NodeAlign = NodeAlign.START,
+    val fillWidth: Boolean = true,
+    val weight: Float = 0f,
+    val surfaceBackground: Boolean = false,
+    val cornerRadiusDp: Int = 14,
+    val children: List<WidgetNode> = emptyList(),
+  ) : WidgetNode
+
+  data class RowNode(
+    val paddingDp: Int = 0,
+    val spacingDp: Int = 8,
+    val verticalAlign: NodeAlign = NodeAlign.CENTER,
+    val fillWidth: Boolean = true,
+    val weight: Float = 0f,
+    val surfaceBackground: Boolean = false,
+    val cornerRadiusDp: Int = 14,
+    val children: List<WidgetNode> = emptyList(),
+  ) : WidgetNode
+
+  data class SpacerNode(val sizeDp: Int = 8, val flexible: Boolean = false) : WidgetNode
+
+  data class DividerNode(val thicknessDp: Int = 1) : WidgetNode
+
+  data class TextNode(
+    val text: String,
+    val fontSizeSp: Int = 14,
+    val bold: Boolean = false,
+    val monospace: Boolean = false,
+    val maxLines: Int = 2,
+    val tone: TextTone = TextTone.PRIMARY,
+    val weight: Float = 0f,
+  ) : WidgetNode
+
+  data class BadgeNode(
+    val text: String,
+    val accentBackground: Boolean = true,
+  ) : WidgetNode
+
+  data class ProgressBarNode(
+    val numeratorKey: String = "bool_true_count",
+    val denominatorKey: String = "bool_total_count",
+    val maxValue: Double = 100.0,
+    val heightDp: Int = 8,
+  ) : WidgetNode
+
+  data class ButtonNode(
+    val label: String,
+    val style: ButtonStyle = ButtonStyle.PRIMARY,
+    val fillWidth: Boolean = false,
+    val weight: Float = 0f,
+    val action: WidgetAction,
+  ) : WidgetNode
+
+  data class CheckboxRowNode(
+    val label: String,
+    val stateKey: String,
+    val subtitle: String? = null,
+  ) : WidgetNode
+}
+
+data class WidgetBlueprint(
+  val id: String,
+  val title: String,
+  val description: String,
+  val prompt: String,
+  val sizePreset: WidgetSizePreset,
+  val theme: WidgetTheme,
+  val initialState: Map<String, WidgetStateValue>,
+  val dataSource: WidgetDataSource? = null,
+  val completionCondition: CompletionCondition? = null,
+  val root: WidgetNode,
+  val createdAt: Long = System.currentTimeMillis(),
+  val updatedAt: Long = System.currentTimeMillis(),
+)

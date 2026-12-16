@@ -1,0 +1,94 @@
+package com.example.glance
+
+import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import com.example.data.ProviderPreferences
+import com.example.data.WidgetRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+abstract class BaseForgeWidgetReceiver : GlanceAppWidgetReceiver() {
+  override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+    super.onDeleted(context, appWidgetIds)
+    CoroutineScope(Dispatchers.IO).launch {
+      WidgetRepository.getInstance(context).removePinnedInstances(appWidgetIds)
+    }
+  }
+}
+
+class CompactWidgetReceiver : BaseForgeWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget =
+    ForgeGlanceWidget(slotClass = CompactWidgetReceiver::class.java.name)
+}
+
+class WideWidgetReceiver : BaseForgeWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget =
+    ForgeGlanceWidget(slotClass = WideWidgetReceiver::class.java.name)
+}
+
+class LargeWidgetReceiver : BaseForgeWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget =
+    ForgeGlanceWidget(slotClass = LargeWidgetReceiver::class.java.name)
+}
+
+class WidgetPinnedReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val appWidgetId =
+      intent.getIntExtra(
+        AppWidgetManager.EXTRA_APPWIDGET_ID,
+        AppWidgetManager.INVALID_APPWIDGET_ID,
+      )
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+
+    val extraBlueprintId = intent.getStringExtra(EXTRA_BLUEPRINT_ID)
+    val slotClass = intent.getStringExtra(EXTRA_SLOT_CLASS) ?: WideWidgetReceiver::class.java.name
+    val pendingResult = goAsync()
+
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        val prefs = ProviderPreferences(context)
+        val blueprintId = extraBlueprintId ?: prefs.consumePendingPinBlueprintId()
+        if (blueprintId != null) {
+          val repo = WidgetRepository.getInstance(context)
+          val blueprint = repo.getBlueprint(blueprintId)
+          if (blueprint != null) {
+            val apiData =
+              if (blueprint.dataSource != null) {
+                repo.fetchPreviewApiData(blueprint).getOrDefault(emptyMap())
+              } else {
+                emptyMap()
+              }
+            repo.bindPinnedInstance(
+              appWidgetId = appWidgetId,
+              blueprint = blueprint,
+              slotClass = slotClass,
+              initialRuntimeState = blueprint.initialState,
+              initialApiData = apiData,
+            )
+            val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+            ForgeGlanceWidget(slotClass = slotClass).update(context, glanceId)
+            if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
+              WidgetSyncWorker.schedulePeriodic(
+                context,
+                blueprint.dataSource.refreshIntervalMinutes.toLong(),
+              )
+            }
+          }
+        }
+      } finally {
+        pendingResult.finish()
+      }
+    }
+  }
+
+  companion object {
+    const val EXTRA_BLUEPRINT_ID = "extra_blueprint_id"
+    const val EXTRA_SLOT_CLASS = "extra_slot_class"
+  }
+}

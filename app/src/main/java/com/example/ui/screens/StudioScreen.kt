@@ -1,0 +1,890 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.ai.StarterPrompt
+import com.example.ai.WidgetPromptContract
+import com.example.data.ProviderSettingsState
+import com.example.model.WidgetAction
+import com.example.model.WidgetBlueprint
+import com.example.model.WidgetBlueprintCodec
+import com.example.model.WidgetSizePreset
+import com.example.ui.preview.WidgetComposePreview
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.viewmodel.GenerationStatus
+import com.example.ui.viewmodel.StudioUiState
+import java.net.URI
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StudioScreen(
+  studioState: StudioUiState,
+  providerSettings: ProviderSettingsState,
+  onPromptChanged: (String) -> Unit,
+  onRefineChanged: (String) -> Unit,
+  onSizeSelected: (WidgetSizePreset) -> Unit,
+  onGenerate: (String?) -> Unit,
+  onRefine: () -> Unit,
+  onClearWidget: () -> Unit,
+  onPreviewAction: (WidgetAction) -> Unit,
+  onRefreshApi: () -> Unit,
+  onPinToHomeScreen: () -> Unit,
+  onOpenProviders: () -> Unit,
+  onToggleInspector: (Boolean) -> Unit,
+  onSaveMeta: (title: String, refreshMinutes: Int, apiUrl: String) -> Unit,
+  onApplyRawJson: (String) -> Boolean,
+  onShowMessage: (String) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val scrollState = rememberScrollState()
+  val isGenerating = studioState.generationStatus is GenerationStatus.Generating
+  val activeBlueprint = studioState.activeBlueprint
+
+  Column(modifier = modifier.fillMaxSize()) {
+    // Top Studio Bar with Provider Pill
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "WidgetForge",
+          style = MaterialTheme.typography.headlineSmall,
+          color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+          text = "Prompt to Home Screen",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      Surface(
+        onClick = onOpenProviders,
+        shape = RoundedCornerShape(99.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("studio_provider_pill"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(8.dp)
+                .background(MaterialTheme.colorScheme.secondary, CircleShape)
+          )
+          Text(
+            text = providerSettings.activeProvider.displayName,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Icon(
+            imageVector = Icons.Rounded.Hub,
+            contentDescription = "Switch AI Provider",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+    }
+
+    // Main Scrollable Studio Canvas
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .verticalScroll(scrollState)
+          .padding(horizontal = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      if (studioState.generationStatus is GenerationStatus.Error) {
+        GenerationErrorBanner(
+          message = studioState.generationStatus.message,
+          onOpenProviders = onOpenProviders,
+          onRetry = {
+            if (activeBlueprint != null && studioState.refineInput.isNotBlank()) {
+              onRefine()
+            } else {
+              onGenerate(null)
+            }
+          },
+        )
+      }
+
+      AnimatedVisibility(visible = isGenerating, enter = fadeIn(), exit = fadeOut()) {
+        val stageText =
+          (studioState.generationStatus as? GenerationStatus.Generating)?.stage
+            ?: "Generating widget…"
+        GeneratingStatusCard(stage = stageText)
+      }
+
+      if (activeBlueprint == null) {
+        StudioZeroState(
+          promptInput = studioState.promptInput,
+          selectedSize = studioState.preferredSize,
+          isGenerating = isGenerating,
+          onPromptChanged = onPromptChanged,
+          onSizeSelected = onSizeSelected,
+          onGenerate = { onGenerate(null) },
+          onStarterClick = { starter ->
+            onSizeSelected(starter.suggestedSize)
+            onPromptChanged(starter.prompt)
+            onGenerate(starter.prompt)
+          },
+        )
+      } else {
+        StudioActiveWorkspace(
+          blueprint = activeBlueprint,
+          studioState = studioState,
+          isGenerating = isGenerating,
+          onSizeSelected = onSizeSelected,
+          onPreviewAction = onPreviewAction,
+          onRefreshApi = onRefreshApi,
+          onPinToHomeScreen = onPinToHomeScreen,
+          onOpenInspector = { onToggleInspector(true) },
+          onNewWidget = onClearWidget,
+        )
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    // Bottom Refinement Bar when a widget is active
+    if (activeBlueprint != null) {
+      Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedTextField(
+            value = studioState.refineInput,
+            onValueChange = onRefineChanged,
+            modifier = Modifier.weight(1f).testTag("studio_refine_input"),
+            placeholder = {
+              Text(
+                "Refine widget (e.g. add reset button, amber accent)…",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { if (!isGenerating) onRefine() }),
+            colors =
+              OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              ),
+          )
+          Button(
+            onClick = onRefine,
+            enabled = !isGenerating && studioState.refineInput.isNotBlank(),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("studio_refine_send_button"),
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+          ) {
+            if (isGenerating) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+              )
+            } else {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = "Apply refinement",
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (studioState.isInspectorVisible && activeBlueprint != null) {
+    WidgetInspectorBottomSheet(
+      blueprint = activeBlueprint,
+      onDismiss = { onToggleInspector(false) },
+      onSaveMeta = onSaveMeta,
+      onApplyRawJson = onApplyRawJson,
+      onShowMessage = onShowMessage,
+    )
+  }
+}
+
+@Composable
+private fun StudioZeroState(
+  promptInput: String,
+  selectedSize: WidgetSizePreset,
+  isGenerating: Boolean,
+  onPromptChanged: (String) -> Unit,
+  onSizeSelected: (WidgetSizePreset) -> Unit,
+  onGenerate: () -> Unit,
+  onStarterClick: (StarterPrompt) -> Unit,
+) {
+  Column(
+    modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    Card(
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      shape = RoundedCornerShape(22.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = "Describe your widget",
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+
+        OutlinedTextField(
+          value = promptInput,
+          onValueChange = onPromptChanged,
+          modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).testTag("studio_prompt_input"),
+          placeholder = {
+            Text(
+              "e.g. A 4-task morning habit checklist with progress bar that turns green when done, or live BTC price card…",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          },
+          maxLines = 5,
+          shape = RoundedCornerShape(16.dp),
+          colors =
+            OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = MaterialTheme.colorScheme.primary,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+              focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+        )
+
+        // Size Preset Selector
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Target Grid Size",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          SizePresetRow(selectedSize = selectedSize, onSizeSelected = onSizeSelected)
+        }
+
+        Button(
+          onClick = onGenerate,
+          enabled = !isGenerating && promptInput.isNotBlank(),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("studio_generate_button"),
+          shape = RoundedCornerShape(14.dp),
+        ) {
+          if (isGenerating) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(18.dp),
+              strokeWidth = 2.dp,
+              color = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text("Generating Widget…")
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Generate Widget")
+          }
+        }
+      }
+    }
+
+    // Starter Prompts
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text(
+        text = "Starter Ideas",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      WidgetPromptContract.STARTER_PROMPTS.forEach { starter ->
+        Card(
+          onClick = { if (!isGenerating) onStarterClick(starter) },
+          colors =
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().testTag("starter_prompt_${starter.title}"),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = starter.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                  color = MaterialTheme.colorScheme.primaryContainer,
+                  shape = RoundedCornerShape(8.dp),
+                ) {
+                  Text(
+                    text = starter.category,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
+                Surface(
+                  color = MaterialTheme.colorScheme.surface,
+                  shape = RoundedCornerShape(8.dp),
+                ) {
+                  Text(
+                    text = starter.suggestedSize.gridLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
+              }
+            }
+            Text(
+              text = starter.prompt,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StudioActiveWorkspace(
+  blueprint: WidgetBlueprint,
+  studioState: StudioUiState,
+  isGenerating: Boolean,
+  onSizeSelected: (WidgetSizePreset) -> Unit,
+  onPreviewAction: (WidgetAction) -> Unit,
+  onRefreshApi: () -> Unit,
+  onPinToHomeScreen: () -> Unit,
+  onOpenInspector: () -> Unit,
+  onNewWidget: () -> Unit,
+) {
+  Column(
+    modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    // Header & Size Preset Selector
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = blueprint.title,
+          style = MaterialTheme.typography.titleLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = blueprint.description,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      IconButton(
+        onClick = onNewWidget,
+        modifier = Modifier.testTag("studio_new_widget_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Add,
+          contentDescription = "New Widget",
+          tint = MaterialTheme.colorScheme.onSurface,
+        )
+      }
+    }
+
+    SizePresetRow(selectedSize = blueprint.sizePreset, onSizeSelected = onSizeSelected)
+
+    // Simulated Home Screen Canvas
+    val dotColor = MaterialTheme.colorScheme.outline
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(MaterialTheme.colorScheme.background, RoundedCornerShape(24.dp))
+          .padding(1.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Box(
+          modifier = Modifier.fillMaxWidth().padding(18.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Canvas(modifier = Modifier.matchParentSize()) {
+            val step = 22.dp.toPx()
+            var x = step / 2f
+            while (x < size.width) {
+              var y = step / 2f
+              while (y < size.height) {
+                drawCircle(
+                  color = dotColor.copy(alpha = 0.45f),
+                  radius = 1.3.dp.toPx(),
+                  center = Offset(x, y),
+                )
+                y += step
+              }
+              x += step
+            }
+          }
+
+          WidgetComposePreview(
+            blueprint = blueprint,
+            state = studioState.previewState,
+            apiData = studioState.previewApiData,
+            lastFetchedAt = studioState.lastApiFetchAt,
+            interactive = true,
+            onAction = onPreviewAction,
+            modifier = Modifier.testTag("studio_live_widget_preview"),
+          )
+        }
+      }
+    }
+
+    // Live API Status Pill if Data Source exists
+    if (blueprint.dataSource != null) {
+      val host =
+        runCatching { URI(blueprint.dataSource.url).host ?: blueprint.dataSource.url }
+          .getOrDefault(blueprint.dataSource.url)
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "LIVE API • $host",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.secondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "Auto-refresh every ${blueprint.dataSource.refreshIntervalMinutes}m",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(
+            onClick = onRefreshApi,
+            enabled = !studioState.isFetchingApi,
+            modifier = Modifier.testTag("studio_refresh_api_button"),
+          ) {
+            if (studioState.isFetchingApi) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "Refresh live data",
+                tint = MaterialTheme.colorScheme.primary,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // Primary Export & Inspector Action Row
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Button(
+        onClick = onPinToHomeScreen,
+        enabled = !isGenerating,
+        modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("studio_pin_button"),
+        shape = RoundedCornerShape(14.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.AddToHomeScreen,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Add to Home Screen", maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+
+      OutlinedButton(
+        onClick = onOpenInspector,
+        modifier = Modifier.heightIn(min = 50.dp).testTag("studio_inspector_button"),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Tune,
+          contentDescription = "Inspect & edit widget JSON",
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Inspect")
+      }
+    }
+  }
+}
+
+@Composable
+private fun SizePresetRow(
+  selectedSize: WidgetSizePreset,
+  onSizeSelected: (WidgetSizePreset) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    WidgetSizePreset.entries.forEach { preset ->
+      val selected = preset == selectedSize
+      FilterChip(
+        selected = selected,
+        onClick = { onSizeSelected(preset) },
+        label = { Text("${preset.label} ${preset.gridLabel}") },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("size_chip_${preset.name}"),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          ),
+      )
+    }
+  }
+}
+
+@Composable
+private fun GeneratingStatusCard(stage: String) {
+  Surface(
+    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      CircularProgressIndicator(
+        modifier = Modifier.size(20.dp),
+        strokeWidth = 2.5.dp,
+        color = MaterialTheme.colorScheme.primary,
+      )
+      Text(
+        text = stage,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+    }
+  }
+}
+
+@Composable
+private fun GenerationErrorBanner(
+  message: String,
+  onOpenProviders: () -> Unit,
+  onRetry: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.errorContainer,
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.ErrorOutline,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.error,
+          modifier = Modifier.size(20.dp),
+        )
+        Text(
+          text = message,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onErrorContainer,
+          modifier = Modifier.weight(1f),
+        )
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onOpenProviders, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Check Provider", color = MaterialTheme.colorScheme.primary)
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WidgetInspectorBottomSheet(
+  blueprint: WidgetBlueprint,
+  onDismiss: () -> Unit,
+  onSaveMeta: (title: String, refreshMinutes: Int, apiUrl: String) -> Unit,
+  onApplyRawJson: (String) -> Boolean,
+  onShowMessage: (String) -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val clipboard = LocalClipboardManager.current
+
+  var title by remember(blueprint.id) { mutableStateOf(blueprint.title) }
+  var apiUrl by remember(blueprint.id) { mutableStateOf(blueprint.dataSource?.url.orEmpty()) }
+  var refreshMinutes by remember(blueprint.id) {
+    mutableIntStateOf(blueprint.dataSource?.refreshIntervalMinutes ?: 30)
+  }
+  var showJsonEditor by remember { mutableStateOf(false) }
+  var rawJson by remember(blueprint) {
+    mutableStateOf(WidgetBlueprintCodec.toJson(blueprint, pretty = true))
+  }
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 20.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Widget Inspector", style = MaterialTheme.typography.titleLarge)
+        Row {
+          IconButton(
+            onClick = { showJsonEditor = !showJsonEditor },
+            modifier = Modifier.testTag("inspector_toggle_json_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Code,
+              contentDescription = "Toggle raw JSON editor",
+              tint =
+                if (showJsonEditor) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(
+            onClick = {
+              clipboard.setText(AnnotatedString(rawJson))
+              onShowMessage("Widget JSON copied")
+            },
+            modifier = Modifier.testTag("inspector_copy_json_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.ContentCopy,
+              contentDescription = "Copy JSON",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+
+      if (!showJsonEditor) {
+        OutlinedTextField(
+          value = title,
+          onValueChange = { title = it },
+          label = { Text("Widget Title") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("inspector_title_input"),
+        )
+
+        if (blueprint.dataSource != null) {
+          OutlinedTextField(
+            value = apiUrl,
+            onValueChange = { apiUrl = it },
+            label = { Text("Live API Endpoint (GET JSON)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("inspector_api_url_input"),
+          )
+
+          Text(
+            text = "Background Sync Cadence",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Manual", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (mins, label) ->
+              FilterChip(
+                selected = refreshMinutes == mins,
+                onClick = { refreshMinutes = mins },
+                label = { Text(label) },
+                modifier = Modifier.heightIn(min = 48.dp),
+              )
+            }
+          }
+        }
+
+        Button(
+          onClick = { onSaveMeta(title, refreshMinutes, apiUrl) },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("inspector_save_button"),
+        ) {
+          Text("Save Widget Settings")
+        }
+      } else {
+        OutlinedTextField(
+          value = rawJson,
+          onValueChange = { rawJson = it },
+          label = { Text("Blueprint JSON") },
+          textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 380.dp).testTag("inspector_raw_json_input"),
+        )
+
+        Button(
+          onClick = { onApplyRawJson(rawJson) },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("inspector_apply_json_button"),
+        ) {
+          Text("Apply JSON Changes")
+        }
+      }
+
+      Spacer(modifier = Modifier.height(20.dp))
+    }
+  }
+}

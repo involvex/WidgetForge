@@ -2,38 +2,211 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.example.ui.theme.MyApplicationTheme
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.firebase.configureAppCheck
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.ProvidersScreen
+import com.example.ui.screens.StudioScreen
+import com.example.ui.theme.WidgetForgeTheme
+import com.example.ui.viewmodel.WidgetForgeViewModel
+
+enum class AppTab(
+  val label: String,
+  val selectedIcon: ImageVector,
+  val unselectedIcon: ImageVector,
+  val testTag: String,
+) {
+  STUDIO("Studio", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_studio"),
+  LIBRARY("Library", Icons.Rounded.Widgets, Icons.Outlined.Widgets, "nav_library"),
+  PROVIDERS("Providers", Icons.Rounded.Hub, Icons.Outlined.Hub, "nav_providers"),
+}
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    // Configure Firebase App Check with launch intent before UI or ViewModels
+    configureAppCheck(this, intent)
+
     enableEdgeToEdge()
     setContent {
-      MyApplicationTheme {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-          Greeting(name = "Android", modifier = Modifier.padding(innerPadding))
-        }
+      WidgetForgeTheme {
+        WidgetForgeApp()
       }
     }
   }
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-  Text(text = "Hello $name!", modifier = modifier)
-}
+fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
+  var currentTab by rememberSaveable { mutableStateOf(AppTab.STUDIO) }
+  val studioState by viewModel.studioState.collectAsStateWithLifecycle()
+  val savedBlueprints by viewModel.savedBlueprints.collectAsStateWithLifecycle()
+  val pinnedCounts by viewModel.pinnedCounts.collectAsStateWithLifecycle()
+  val providerSettings by viewModel.providerSettings.collectAsStateWithLifecycle()
+  val providerTests by viewModel.providerTests.collectAsStateWithLifecycle()
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-  MyApplicationTheme { Greeting("Android") }
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  LaunchedEffect(studioState.snackbarMessage) {
+    val msg = studioState.snackbarMessage
+    if (msg != null) {
+      snackbarHostState.showSnackbar(msg)
+      viewModel.consumeSnackbar()
+    }
+  }
+
+  if (currentTab != AppTab.STUDIO) {
+    BackHandler { currentTab = AppTab.STUDIO }
+  }
+
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val useRail = maxWidth >= 720.dp
+
+    Scaffold(
+      modifier = Modifier.fillMaxSize(),
+      containerColor = MaterialTheme.colorScheme.background,
+      contentWindowInsets = WindowInsets.safeDrawing,
+      snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+      bottomBar = {
+        if (!useRail) {
+          NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            AppTab.entries.forEach { tab ->
+              val selected = currentTab == tab
+              NavigationBarItem(
+                selected = selected,
+                onClick = { currentTab = tab },
+                icon = {
+                  Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    contentDescription = tab.label,
+                  )
+                },
+                label = { Text(tab.label) },
+                modifier = Modifier.testTag(tab.testTag),
+              )
+            }
+          }
+        }
+      },
+    ) { innerPadding ->
+      Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        if (useRail) {
+          NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxHeight(),
+          ) {
+            AppTab.entries.forEach { tab ->
+              val selected = currentTab == tab
+              NavigationRailItem(
+                selected = selected,
+                onClick = { currentTab = tab },
+                icon = {
+                  Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    contentDescription = tab.label,
+                  )
+                },
+                label = { Text(tab.label) },
+                modifier = Modifier.testTag(tab.testTag),
+              )
+            }
+          }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+          when (currentTab) {
+            AppTab.STUDIO ->
+              StudioScreen(
+                studioState = studioState,
+                providerSettings = providerSettings,
+                onPromptChanged = viewModel::onPromptChanged,
+                onRefineChanged = viewModel::onRefineChanged,
+                onSizeSelected = viewModel::onPreferredSizeSelected,
+                onGenerate = viewModel::generateFromPrompt,
+                onRefine = viewModel::refineActiveWidget,
+                onClearWidget = viewModel::clearActiveWidget,
+                onPreviewAction = viewModel::dispatchPreviewAction,
+                onRefreshApi = viewModel::refreshPreviewApi,
+                onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
+                onOpenProviders = { currentTab = AppTab.PROVIDERS },
+                onToggleInspector = viewModel::setInspectorVisible,
+                onSaveMeta = viewModel::updateBlueprintMetadata,
+                onApplyRawJson = viewModel::applyRawJsonUpdate,
+                onShowMessage = viewModel::showSnackbar,
+              )
+
+            AppTab.LIBRARY ->
+              LibraryScreen(
+                blueprints = savedBlueprints,
+                pinnedCounts = pinnedCounts,
+                onOpenInStudio = { bp ->
+                  viewModel.loadBlueprintIntoStudio(bp)
+                  currentTab = AppTab.STUDIO
+                },
+                onPinToHomeScreen = { bp -> viewModel.pinBlueprintToHomeScreen(bp) },
+                onDuplicate = viewModel::duplicateBlueprint,
+                onDelete = viewModel::deleteBlueprint,
+                onImportJson = { raw ->
+                  val ok = viewModel.importBlueprintJson(raw, openInStudio = true)
+                  if (ok) currentTab = AppTab.STUDIO
+                  ok
+                },
+                onGoToStudio = { currentTab = AppTab.STUDIO },
+                onShowMessage = viewModel::showSnackbar,
+              )
+
+            AppTab.PROVIDERS ->
+              ProvidersScreen(
+                settings = providerSettings,
+                testStatuses = providerTests,
+                onSelectProvider = viewModel::selectProvider,
+                onSaveProfile = viewModel::saveProviderProfile,
+                onTestProvider = viewModel::testProvider,
+              )
+          }
+        }
+      }
+    }
+  }
 }

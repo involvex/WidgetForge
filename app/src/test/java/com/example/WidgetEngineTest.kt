@@ -1,0 +1,103 @@
+package com.example
+
+import com.example.model.CompletionCondition
+import com.example.model.WidgetAction
+import com.example.model.WidgetBlueprint
+import com.example.model.WidgetEngine
+import com.example.model.WidgetNode
+import com.example.model.WidgetSizePreset
+import com.example.model.WidgetStateValue
+import com.example.model.WidgetTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WidgetEngineTest {
+
+  @Test
+  fun checklistActionsAndCompletionConditionUpdateProgressAndState() {
+    val blueprint =
+      WidgetBlueprint(
+        id = "test-1",
+        title = "Launch Checklist",
+        description = "2 launch tasks",
+        prompt = "test",
+        sizePreset = WidgetSizePreset.LARGE_4X4,
+        theme = WidgetTheme(),
+        initialState =
+          mapOf(
+            "t1" to WidgetStateValue.BoolVal(false),
+            "t2" to WidgetStateValue.BoolVal(false),
+          ),
+        completionCondition = CompletionCondition(allBooleansTrue = true),
+        root =
+          WidgetNode.ColumnNode(
+            children =
+              listOf(
+                WidgetNode.TextNode(text = "{{completed_count}}/{{total_count}} done"),
+                WidgetNode.ProgressBarNode(),
+                WidgetNode.CheckboxRowNode(label = "QA", stateKey = "t1"),
+                WidgetNode.CheckboxRowNode(label = "Ship", stateKey = "t2"),
+              )
+          ),
+      )
+
+    var state = blueprint.initialState
+    assertFalse(WidgetEngine.isCompletionActive(blueprint, state))
+    assertEquals(
+      "0/2 done",
+      WidgetEngine.interpolate("{{completed_count}}/{{total_count}} done", state, emptyMap()),
+    )
+
+    state = WidgetEngine.applyAction(WidgetAction.ToggleState("t1"), blueprint, state)
+    assertFalse(WidgetEngine.isCompletionActive(blueprint, state))
+    assertEquals(0.5f, WidgetEngine.evaluateProgress(WidgetNode.ProgressBarNode(), state), 0.001f)
+
+    state = WidgetEngine.applyAction(WidgetAction.ToggleState("t2"), blueprint, state)
+    assertTrue(WidgetEngine.isCompletionActive(blueprint, state))
+    assertEquals(1.0f, WidgetEngine.evaluateProgress(WidgetNode.ProgressBarNode(), state), 0.001f)
+    assertEquals(
+      "2/2 done",
+      WidgetEngine.interpolate("{{completed_count}}/{{total_count}} done", state, emptyMap()),
+    )
+
+    state = WidgetEngine.applyAction(WidgetAction.ResetAllState, blueprint, state)
+    assertFalse(WidgetEngine.isCompletionActive(blueprint, state))
+    assertEquals(WidgetStateValue.BoolVal(false), state["t1"])
+  }
+
+  @Test
+  fun counterAndCycleActionsRespectBoundsAndInterpolation() {
+    val blueprint =
+      WidgetBlueprint(
+        id = "test-2",
+        title = "Hydration",
+        description = "Water counter",
+        prompt = "test",
+        sizePreset = WidgetSizePreset.COMPACT_2X2,
+        theme = WidgetTheme(),
+        initialState =
+          mapOf(
+            "glasses" to WidgetStateValue.NumVal(1.0),
+            "mode" to WidgetStateValue.StrVal("Focus"),
+          ),
+        root = WidgetNode.ColumnNode(),
+      )
+
+    var state = blueprint.initialState
+    state = WidgetEngine.applyAction(WidgetAction.IncrementState("glasses", step = 1.0, max = 2.0), blueprint, state)
+    assertEquals("2", WidgetEngine.interpolate("{{state.glasses}}", state, emptyMap()))
+
+    state = WidgetEngine.applyAction(WidgetAction.IncrementState("glasses", step = 1.0, max = 2.0), blueprint, state)
+    assertEquals("2", WidgetEngine.interpolate("{{state.glasses}}", state, emptyMap()))
+
+    state =
+      WidgetEngine.applyAction(
+        WidgetAction.CycleOption("mode", listOf("Focus", "Break", "Done")),
+        blueprint,
+        state,
+      )
+    assertEquals("Break", WidgetEngine.interpolate("{{state.mode}}", state, emptyMap()))
+  }
+}
