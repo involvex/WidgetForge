@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.example.ai.AiWidgetGenerator
 import com.example.ai.PromptTemplate
+import com.example.ai.TemplateCategory
 import com.example.data.AiProviderType
 import com.example.data.ProviderPreferences
 import com.example.data.ProviderProfile
@@ -20,6 +21,7 @@ import com.example.glance.WidgetPinHelper
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
+import com.example.model.WidgetCategory
 import com.example.model.WidgetEngine
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
@@ -239,7 +241,17 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         refineInput = "",
       )
     }
-    generateFromPrompt(template.prompt)
+    val mappedCategory =
+      when (template.category) {
+        TemplateCategory.WEATHER -> WidgetCategory.WEATHER
+        TemplateCategory.PRODUCTIVITY -> WidgetCategory.PRODUCTIVITY
+        TemplateCategory.AESTHETICS -> WidgetCategory.AESTHETICS
+        TemplateCategory.FINANCE -> WidgetCategory.FINANCE
+        TemplateCategory.HEALTH -> WidgetCategory.HEALTH
+        TemplateCategory.DEVELOPER -> WidgetCategory.DEVELOPER
+        TemplateCategory.ALL -> WidgetCategory.GENERAL
+      }
+    generateFromPrompt(overridePrompt = template.prompt, overrideCategory = mappedCategory)
   }
 
   fun clearActiveWidget() {
@@ -276,7 +288,10 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     }
   }
 
-  fun generateFromPrompt(overridePrompt: String? = null) {
+  fun generateFromPrompt(
+    overridePrompt: String? = null,
+    overrideCategory: WidgetCategory? = null,
+  ) {
     val prompt = (overridePrompt ?: _studioState.value.promptInput).trim()
     if (prompt.isEmpty()) {
       showSnackbar("Describe the widget you want to create.")
@@ -306,12 +321,23 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         )
       result
         .onSuccess { generated ->
+          val resolvedCategory =
+            overrideCategory
+              ?: if (generated.category == WidgetCategory.GENERAL) {
+                WidgetCategory.infer(
+                  generated.title,
+                  generated.description,
+                  generated.prompt,
+                  generated.dataSource?.url,
+                )
+              } else {
+                generated.category
+              }
           val finalBlueprint =
-            if (selectedThemePreset != null) {
-              generated.copy(theme = selectedThemePreset.theme)
-            } else {
-              generated
-            }
+            generated.copy(
+              category = resolvedCategory,
+              theme = selectedThemePreset?.theme ?: generated.theme,
+            )
           repository.saveBlueprint(finalBlueprint)
           _studioState.update {
             it.copy(
@@ -569,6 +595,33 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         PinWidgetOutcome.PromptLaunched ->
           showSnackbar("Confirm on your launcher prompt to pin \"${blueprint.title}\"")
         is PinWidgetOutcome.UnsupportedLauncher -> showSnackbar(outcome.reason)
+      }
+    }
+  }
+
+  fun quickUpdateBlueprint(updated: WidgetBlueprint, pinAfterSave: Boolean = false) {
+    val normalized =
+      updated.copy(
+        title = updated.title.trim().ifBlank { "Custom Widget" },
+        description = updated.description.trim().ifBlank { updated.description },
+        updatedAt = System.currentTimeMillis(),
+      )
+    viewModelScope.launch {
+      repository.saveBlueprint(normalized)
+      syncPinnedWidgetsForBlueprint(normalized.id)
+      if (_studioState.value.activeBlueprint?.id == normalized.id) {
+        _studioState.update { state ->
+          state.copy(
+            activeBlueprint = normalized,
+            preferredSize = normalized.sizePreset,
+            selectedThemePreset = WidgetThemePreset.fromTheme(normalized.theme),
+          )
+        }
+      }
+      if (pinAfterSave) {
+        pinBlueprintToHomeScreen(normalized)
+      } else {
+        showSnackbar("Saved \"${normalized.title}\"")
       }
     }
   }

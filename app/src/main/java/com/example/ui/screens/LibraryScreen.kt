@@ -54,19 +54,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
+import com.example.model.WidgetCategory
+import com.example.ui.components.QuickEditWidgetSheet
 import com.example.ui.preview.WidgetComposePreview
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.rememberStudioHaptics
 
 @Composable
 fun LibraryScreen(
   blueprints: List<WidgetBlueprint>,
   pinnedCounts: Map<String, Int>,
   onOpenInStudio: (WidgetBlueprint) -> Unit,
+  onQuickUpdate: (WidgetBlueprint, Boolean) -> Unit,
   onPinToHomeScreen: (WidgetBlueprint) -> Unit,
   onDuplicate: (WidgetBlueprint) -> Unit,
   onDelete: (WidgetBlueprint) -> Unit,
@@ -77,10 +90,36 @@ fun LibraryScreen(
 ) {
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
+  val haptics = rememberStudioHaptics()
 
+  var searchQuery by rememberSaveable { mutableStateOf("") }
+  var selectedCategory by rememberSaveable { mutableStateOf<WidgetCategory?>(null) }
   var showImportDialog by remember { mutableStateOf(false) }
   var importJsonText by remember { mutableStateOf("") }
   var exportTarget by remember { mutableStateOf<WidgetBlueprint?>(null) }
+  var quickEditTarget by remember { mutableStateOf<WidgetBlueprint?>(null) }
+  var deleteTarget by remember { mutableStateOf<WidgetBlueprint?>(null) }
+
+  val categoryCounts =
+    remember(blueprints) { blueprints.groupingBy { it.category }.eachCount() }
+
+  val filteredBlueprints =
+    remember(blueprints, searchQuery, selectedCategory) {
+      val q = searchQuery.trim().lowercase()
+      blueprints.filter { bp ->
+        val matchesCategory = selectedCategory == null || bp.category == selectedCategory
+        val matchesQuery =
+          q.isEmpty() ||
+            bp.title.lowercase().contains(q) ||
+            bp.description.lowercase().contains(q) ||
+            bp.prompt.lowercase().contains(q) ||
+            bp.category.label.lowercase().contains(q) ||
+            bp.sizePreset.label.lowercase().contains(q) ||
+            bp.sizePreset.gridLabel.lowercase().contains(q) ||
+            bp.dataSource?.url?.lowercase()?.contains(q) == true
+        matchesCategory && matchesQuery
+      }
+    }
 
   val openJsonLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -124,14 +163,22 @@ fun LibraryScreen(
       Column(modifier = Modifier.weight(1f)) {
         Text("Widget Library", style = MaterialTheme.typography.headlineSmall)
         Text(
-          text = "${blueprints.size} saved • JSON templates portable",
+          text =
+            if (filteredBlueprints.size == blueprints.size) {
+              "${blueprints.size} saved • Quick edit or re-export"
+            } else {
+              "Showing ${filteredBlueprints.size} of ${blueprints.size} saved"
+            },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
 
       OutlinedButton(
-        onClick = { showImportDialog = true },
+        onClick = {
+          haptics.tap()
+          showImportDialog = true
+        },
         modifier = Modifier.heightIn(min = 48.dp).testTag("library_import_json_button"),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -144,6 +191,94 @@ fun LibraryScreen(
         Spacer(modifier = Modifier.width(6.dp))
         Text("Import JSON")
       }
+    }
+
+    if (blueprints.isNotEmpty()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedTextField(
+          value = searchQuery,
+          onValueChange = { searchQuery = it },
+          modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
+          placeholder = {
+            Text(
+              "Search saved widgets by title, prompt, or API…",
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.Search,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          },
+          trailingIcon = {
+            if (searchQuery.isNotEmpty()) {
+              IconButton(
+                onClick = {
+                  haptics.tick()
+                  searchQuery = ""
+                },
+                modifier = Modifier.testTag("library_clear_search"),
+              ) {
+                Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Clear search")
+              }
+            }
+          },
+          singleLine = true,
+          shape = RoundedCornerShape(14.dp),
+          colors =
+            OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = MaterialTheme.colorScheme.primary,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+              focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          FilterChip(
+            selected = selectedCategory == null,
+            onClick = {
+              haptics.tick()
+              selectedCategory = null
+            },
+            label = { Text("All (${blueprints.size})") },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("library_cat_ALL"),
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              ),
+          )
+          WidgetCategory.entries.forEach { category ->
+            val count = categoryCounts[category] ?: 0
+            val labelText = if (count > 0) "${category.label} ($count)" else category.label
+            FilterChip(
+              selected = selectedCategory == category,
+              onClick = {
+                haptics.tick()
+                selectedCategory = if (selectedCategory == category) null else category
+              },
+              label = { Text(labelText) },
+              modifier = Modifier.heightIn(min = 48.dp).testTag("library_cat_${category.name}"),
+              colors =
+                FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                  selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+          }
+        }
+      }
+      Spacer(modifier = Modifier.height(6.dp))
     }
 
     if (blueprints.isEmpty()) {
@@ -169,7 +304,10 @@ fun LibraryScreen(
           )
           Spacer(modifier = Modifier.height(6.dp))
           Button(
-            onClick = onGoToStudio,
+            onClick = {
+              haptics.tap()
+              onGoToStudio()
+            },
             modifier = Modifier.heightIn(min = 48.dp).testTag("library_empty_go_studio"),
           ) {
             Icon(
@@ -182,26 +320,79 @@ fun LibraryScreen(
           }
         }
       }
+    } else if (filteredBlueprints.isEmpty()) {
+      Box(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+          )
+          Text("No matching widgets", style = MaterialTheme.typography.titleMedium)
+          Text(
+            text = "Try a different keyword or clear the active category filter.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          OutlinedButton(
+            onClick = {
+              haptics.tick()
+              searchQuery = ""
+              selectedCategory = null
+            },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("library_clear_filters_button"),
+            shape = RoundedCornerShape(14.dp),
+          ) {
+            Text("Clear Filters")
+          }
+        }
+      }
     } else {
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 680.dp) 2 else 1
         LazyVerticalGrid(
           columns = GridCells.Fixed(columns),
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           horizontalArrangement = Arrangement.spacedBy(14.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
           modifier = Modifier.fillMaxSize(),
         ) {
-          items(blueprints, key = { it.id }) { blueprint ->
+          items(filteredBlueprints, key = { it.id }) { blueprint ->
             val pinCount = pinnedCounts[blueprint.id] ?: 0
             LibraryWidgetCard(
               blueprint = blueprint,
               pinCount = pinCount,
-              onOpen = { onOpenInStudio(blueprint) },
-              onPin = { onPinToHomeScreen(blueprint) },
-              onExport = { exportTarget = blueprint },
-              onDuplicate = { onDuplicate(blueprint) },
-              onDelete = { onDelete(blueprint) },
+              onQuickEdit = {
+                haptics.tap()
+                quickEditTarget = blueprint
+              },
+              onOpenInStudio = {
+                haptics.tap()
+                onOpenInStudio(blueprint)
+              },
+              onPin = {
+                haptics.confirm()
+                onPinToHomeScreen(blueprint)
+              },
+              onExport = {
+                haptics.tap()
+                exportTarget = blueprint
+              },
+              onDuplicate = {
+                haptics.tick()
+                onDuplicate(blueprint)
+              },
+              onDelete = {
+                haptics.tap()
+                deleteTarget = blueprint
+              },
             )
           }
         }
@@ -331,13 +522,67 @@ fun LibraryScreen(
       },
     )
   }
+  quickEditTarget?.let { target ->
+    QuickEditWidgetSheet(
+      blueprint = target,
+      onDismiss = { quickEditTarget = null },
+      onSave = { updated ->
+        onQuickUpdate(updated, false)
+        quickEditTarget = null
+      },
+      onSaveAndReExport = { updated ->
+        onQuickUpdate(updated, true)
+        quickEditTarget = null
+      },
+      onOpenInStudio = { updated ->
+        onQuickUpdate(updated, false)
+        quickEditTarget = null
+        onOpenInStudio(updated)
+      },
+    )
+  }
+
+  deleteTarget?.let { target ->
+    AlertDialog(
+      onDismissRequest = { deleteTarget = null },
+      title = { Text("Delete \"${target.title}\"?") },
+      text = {
+        Text(
+          text = "This removes the saved widget blueprint from your local library.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            haptics.confirm()
+            onDelete(target)
+            deleteTarget = null
+          },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("library_confirm_delete_button"),
+        ) {
+          Text("Delete")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { deleteTarget = null },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
 }
 
 @Composable
 private fun LibraryWidgetCard(
   blueprint: WidgetBlueprint,
   pinCount: Int,
-  onOpen: () -> Unit,
+  onQuickEdit: () -> Unit,
+  onOpenInStudio: () -> Unit,
   onPin: () -> Unit,
   onExport: () -> Unit,
   onDuplicate: () -> Unit,
@@ -353,27 +598,55 @@ private fun LibraryWidgetCard(
       modifier = Modifier.fillMaxWidth().padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = blueprint.title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = blueprint.description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = blueprint.title,
+              style = MaterialTheme.typography.titleMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = blueprint.description,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text(
+              text = blueprint.sizePreset.gridLabel,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text(
+              text = blueprint.category.label,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
           if (pinCount > 0) {
             Surface(
               color = MaterialTheme.colorScheme.secondaryContainer,
@@ -387,16 +660,18 @@ private fun LibraryWidgetCard(
               )
             }
           }
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(8.dp),
-          ) {
-            Text(
-              text = blueprint.sizePreset.gridLabel,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+          if (blueprint.dataSource != null) {
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text(
+                text = "Live API",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
           }
         }
       }
@@ -411,29 +686,68 @@ private fun LibraryWidgetCard(
         )
       }
 
+      if (blueprint.prompt.isNotBlank()) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = "\"${blueprint.prompt}\"",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Button(
+          onClick = onPin,
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("library_pin_${blueprint.id}"),
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+          Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(if (pinCount > 0) "Re-Pin" else "Pin", maxLines = 1)
+        }
+
+        OutlinedButton(
+          onClick = onQuickEdit,
+          modifier =
+            Modifier.weight(1f).heightIn(min = 48.dp).testTag("library_quick_edit_${blueprint.id}"),
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Quick Edit", maxLines = 1)
+        }
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Button(
-          onClick = onPin,
-          modifier = Modifier.heightIn(min = 48.dp).testTag("library_pin_${blueprint.id}"),
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 14.dp),
+        TextButton(
+          onClick = onOpenInStudio,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("library_edit_${blueprint.id}"),
         ) {
-          Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Pin")
+          Text("Open in Studio")
         }
 
         Row {
-          IconButton(
-            onClick = onOpen,
-            modifier = Modifier.testTag("library_edit_${blueprint.id}"),
-          ) {
-            Icon(Icons.Rounded.Edit, contentDescription = "Open in Studio")
-          }
           IconButton(
             onClick = onExport,
             modifier = Modifier.testTag("library_export_${blueprint.id}"),

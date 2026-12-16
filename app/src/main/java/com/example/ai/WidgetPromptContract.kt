@@ -63,6 +63,7 @@ object WidgetPromptContract {
       "title": "Short widget title (2-4 words)",
       "description": "One-sentence summary of what the widget does",
       "sizePreset": "COMPACT_2X2" | "WIDE_4X2" | "LARGE_4X4",
+      "category": "PRODUCTIVITY" | "WEATHER" | "AESTHETICS" | "FINANCE" | "HEALTH" | "DEVELOPER" | "GENERAL",
       "theme": {
         "backgroundColor": "#RRGGBB (deep dark OLED-friendly hex by default, e.g. #0C0F14)",
         "surfaceColor": "#RRGGBB (slightly lighter card hex, e.g. #161B24)",

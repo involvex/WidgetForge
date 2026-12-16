@@ -3,6 +3,7 @@ package com.example
 import com.example.model.CompletionCondition
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
+import com.example.model.WidgetCategory
 import com.example.model.WidgetEngine
 import com.example.model.WidgetNode
 import com.example.model.WidgetSizePreset
@@ -131,6 +132,30 @@ class WidgetEngineTest {
       WidgetThemePreset.fromTheme(
         WidgetTheme(backgroundColor = "#123456", accentColor = "#654321")
       )
+    )
+  }
+
+  @Test
+  fun widgetCategoryInferenceAndParsing() {
+    assertEquals(WidgetCategory.WEATHER, WidgetCategory.fromString("weather"))
+    assertEquals(WidgetCategory.AESTHETICS, WidgetCategory.fromString("Aesthetics"))
+    assertNull(WidgetCategory.fromString("unknown"))
+
+    assertEquals(
+      WidgetCategory.WEATHER,
+      WidgetCategory.infer("Berlin Sky", "Live temp", "open-meteo weather card"),
+    )
+    assertEquals(
+      WidgetCategory.FINANCE,
+      WidgetCategory.infer("BTC Pulse", "Spot USD", "coingecko bitcoin ticker"),
+    )
+    assertEquals(
+      WidgetCategory.PRODUCTIVITY,
+      WidgetCategory.infer("Daily MITs", "3 tasks", "interactive checklist"),
+    )
+    assertEquals(
+      WidgetCategory.GENERAL,
+      WidgetCategory.infer("My Counter", "Simple tally", "tap +1 button"),
     )
   }
 }

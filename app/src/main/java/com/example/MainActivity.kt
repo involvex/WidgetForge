@@ -204,6 +204,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                   viewModel.loadBlueprintIntoStudio(bp)
                   currentTab = AppTab.STUDIO
                 },
+                onQuickUpdate = viewModel::quickUpdateBlueprint,
                 onPinToHomeScreen = { bp -> viewModel.pinBlueprintToHomeScreen(bp) },
                 onDuplicate = viewModel::duplicateBlueprint,
                 onDelete = viewModel::deleteBlueprint,

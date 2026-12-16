@@ -15,6 +15,7 @@ object WidgetBlueprintCodec {
         put("description", blueprint.description)
         put("prompt", blueprint.prompt)
         put("sizePreset", blueprint.sizePreset.name)
+        put("category", blueprint.category.name)
         put("theme", themeToJson(blueprint.theme))
         put("initialState", stateMapToJsonObject(blueprint.initialState))
         if (blueprint.dataSource != null) {
@@ -42,6 +43,9 @@ object WidgetBlueprintCodec {
       val theme = parseTheme(obj.optJSONObject("theme"))
       val initialState = parseStateMap(obj.optJSONObject("initialState"))
       val dataSource = parseDataSource(obj.optJSONObject("dataSource"))
+      val category =
+        WidgetCategory.fromString(obj.optString("category"))
+          ?: WidgetCategory.infer(title, description, prompt, dataSource?.url)
       val completionCondition = parseCompletionCondition(obj.optJSONObject("completionCondition"))
       val rootObj = obj.optJSONObject("root") ?: error("Widget blueprint missing 'root' node")
       val root = parseNode(rootObj)
@@ -52,6 +56,7 @@ object WidgetBlueprintCodec {
         description = description,
         prompt = prompt,
         sizePreset = sizePreset,
+        category = category,
         theme = theme,
         initialState = initialState,
         dataSource = dataSource,

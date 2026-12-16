@@ -6,6 +6,50 @@ enum class WidgetSizePreset(val label: String, val gridLabel: String, val widthD
   LARGE_4X4("Large", "4×4", 320, 320),
 }
 
+enum class WidgetCategory(val label: String) {
+  PRODUCTIVITY("Productivity"),
+  WEATHER("Weather"),
+  AESTHETICS("Aesthetics"),
+  FINANCE("Finance"),
+  HEALTH("Health"),
+  DEVELOPER("Developer"),
+  GENERAL("General");
+
+  companion object {
+    fun fromString(raw: String?): WidgetCategory? {
+      if (raw.isNullOrBlank()) return null
+      val normalized = raw.trim().uppercase()
+      return entries.firstOrNull {
+        it.name == normalized || it.label.uppercase() == normalized
+      }
+    }
+
+    fun infer(
+      title: String,
+      description: String,
+      prompt: String,
+      dataSourceUrl: String? = null,
+    ): WidgetCategory {
+      val hay = "$title $description $prompt ${dataSourceUrl.orEmpty()}".lowercase()
+      return when {
+        listOf("weather", "open-meteo", "temperature", "forecast", "wind", "rain", "humidity")
+          .any { it in hay } -> WEATHER
+        listOf("btc", "bitcoin", "eth", "ethereum", "crypto", "coingecko", "frankfurter", "fx", "stock", "currency", "price")
+          .any { it in hay } -> FINANCE
+        listOf("hydration", "water", "sleep", "workout", "habit", "health", "steps", "meditation", "calories")
+          .any { it in hay } -> HEALTH
+        listOf("deploy", "pr ", "prs", "git", "lint", "bug", "ci", "cd", "devops", "server", "api", "latency")
+          .any { it in hay } -> DEVELOPER
+        listOf("quote", "adviceslip", "aesthetic", "clock", "vibe", "ritual", "affirmation", "minimalist", "cyberpunk", "neon")
+          .any { it in hay } -> AESTHETICS
+        listOf("checklist", "task", "focus", "pomodoro", "todo", "launch", "priority", "mits", "release", "session", "timer")
+          .any { it in hay } -> PRODUCTIVITY
+        else -> GENERAL
+      }
+    }
+  }
+}
+
 data class WidgetTheme(
   val backgroundColor: String = "#0E1117",
   val surfaceColor: String = "#171B24",
@@ -204,6 +248,7 @@ data class WidgetBlueprint(
   val description: String,
   val prompt: String,
   val sizePreset: WidgetSizePreset,
+  val category: WidgetCategory = WidgetCategory.GENERAL,
   val theme: WidgetTheme,
   val initialState: Map<String, WidgetStateValue>,
   val dataSource: WidgetDataSource? = null,
