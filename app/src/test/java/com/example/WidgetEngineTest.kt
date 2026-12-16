@@ -8,8 +8,10 @@ import com.example.model.WidgetNode
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
 import com.example.model.WidgetTheme
+import com.example.model.WidgetThemePreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,5 +110,27 @@ class WidgetEngineTest {
     assertTrue(com.example.ai.TemplateCategory.PRODUCTIVITY in categories)
     assertTrue(com.example.ai.TemplateCategory.AESTHETICS in categories)
     assertTrue(com.example.ai.PromptTemplateCatalog.ALL_TEMPLATES.all { it.prompt.isNotBlank() })
+  }
+
+  @Test
+  fun presetThemeSelectionMatchesAndResolvesAllThreeThemes() {
+    assertEquals(3, WidgetThemePreset.entries.size)
+    WidgetThemePreset.entries.forEach { preset ->
+      assertEquals(preset, WidgetThemePreset.fromTheme(preset.theme))
+      assertEquals(
+        preset,
+        WidgetThemePreset.fromTheme(
+          preset.theme.copy(
+            backgroundColor = preset.theme.backgroundColor.lowercase(),
+            accentColor = preset.theme.accentColor.lowercase(),
+          )
+        ),
+      )
+    }
+    assertNull(
+      WidgetThemePreset.fromTheme(
+        WidgetTheme(backgroundColor = "#123456", accentColor = "#654321")
+      )
+    )
   }
 }

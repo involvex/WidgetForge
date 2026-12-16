@@ -140,6 +140,7 @@ private data class ResolvedGlancePalette(
   val background: Color,
   val surface: Color,
   val accent: Color,
+  val onAccent: Color,
   val textPrimary: Color,
   val textSecondary: Color,
 )
@@ -180,6 +181,11 @@ private fun ForgeWidgetRoot(
 
   val bp = runtime.blueprint
   val completed = WidgetEngine.isCompletionActive(bp, runtime.state)
+  val accentColor =
+    parseHexColor(
+      if (completed) bp.theme.completionAccentColor else bp.theme.accentColor,
+      Color(0xFF00E5FF),
+    )
   val palette =
     ResolvedGlancePalette(
       background =
@@ -188,11 +194,8 @@ private fun ForgeWidgetRoot(
           Color(0xFF0E1117),
         ),
       surface = parseHexColor(bp.theme.surfaceColor, Color(0xFF171B24)),
-      accent =
-        parseHexColor(
-          if (completed) bp.theme.completionAccentColor else bp.theme.accentColor,
-          Color(0xFF00E5FF),
-        ),
+      accent = accentColor,
+      onAccent = contrastForegroundFor(accentColor),
       textPrimary = parseHexColor(bp.theme.textColor, Color(0xFFF5F7FA)),
       textSecondary = parseHexColor(bp.theme.secondaryTextColor, Color(0xFF9BA3B4)),
     )
@@ -357,7 +360,7 @@ private fun RenderGlanceNode(
           TextTone.PRIMARY -> palette.textPrimary
           TextTone.SECONDARY -> palette.textSecondary
           TextTone.ACCENT -> palette.accent
-          TextTone.ON_ACCENT -> Color(0xFF061014)
+          TextTone.ON_ACCENT -> palette.onAccent
         }
       val scaledFontSp = (node.fontSizeSp * metrics.fontScale).roundToInt().coerceAtLeast(11)
       Text(
@@ -424,7 +427,7 @@ private fun RenderGlanceNode(
         )
       val (bg, fg) =
         when (node.style) {
-          ButtonStyle.PRIMARY -> palette.accent to Color(0xFF061014)
+          ButtonStyle.PRIMARY -> palette.accent to palette.onAccent
           ButtonStyle.SECONDARY -> palette.surface to palette.textPrimary
           ButtonStyle.GHOST -> palette.background to palette.accent
         }
@@ -531,4 +534,9 @@ private fun parseHexColor(hex: String, fallback: Color): Color {
   return runCatching {
     Color(android.graphics.Color.parseColor(hex))
   }.getOrDefault(fallback)
+}
+
+private fun contrastForegroundFor(bg: Color): Color {
+  val luminance = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+  return if (luminance > 0.55f) Color(0xFF061014) else Color(0xFFFFFFFF)
 }

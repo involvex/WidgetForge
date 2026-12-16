@@ -17,6 +17,63 @@ data class WidgetTheme(
   val cornerRadiusDp: Int = 22,
 )
 
+enum class WidgetThemePreset(
+  val displayName: String,
+  val theme: WidgetTheme,
+) {
+  OLED_BLACK(
+    displayName = "OLED Black",
+    theme =
+      WidgetTheme(
+        backgroundColor = "#000000",
+        surfaceColor = "#111318",
+        accentColor = "#00E5FF",
+        textColor = "#F5F7FA",
+        secondaryTextColor = "#9BA3B4",
+        completionColor = "#06291E",
+        completionAccentColor = "#2EE59D",
+        cornerRadiusDp = 22,
+      ),
+  ),
+  CYBERPUNK_NEON(
+    displayName = "Cyberpunk Neon",
+    theme =
+      WidgetTheme(
+        backgroundColor = "#0A0418",
+        surfaceColor = "#180B30",
+        accentColor = "#FF2A85",
+        textColor = "#F8F3FF",
+        secondaryTextColor = "#C69CFF",
+        completionColor = "#092536",
+        completionAccentColor = "#00F0FF",
+        cornerRadiusDp = 20,
+      ),
+  ),
+  MINIMALIST_LIGHT(
+    displayName = "Minimalist Light",
+    theme =
+      WidgetTheme(
+        backgroundColor = "#F7F8FA",
+        surfaceColor = "#E9EDF4",
+        accentColor = "#111827",
+        textColor = "#0F172A",
+        secondaryTextColor = "#475569",
+        completionColor = "#E6F7F0",
+        completionAccentColor = "#059669",
+        cornerRadiusDp = 22,
+      ),
+  );
+
+  companion object {
+    fun fromTheme(theme: WidgetTheme): WidgetThemePreset? {
+      return entries.firstOrNull { preset ->
+        preset.theme.backgroundColor.equals(theme.backgroundColor, ignoreCase = true) &&
+          preset.theme.accentColor.equals(theme.accentColor, ignoreCase = true)
+      }
+    }
+  }
+}
+
 sealed interface WidgetStateValue {
   data class BoolVal(val value: Boolean) : WidgetStateValue
 

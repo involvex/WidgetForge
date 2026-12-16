@@ -66,6 +66,7 @@ private data class ResolvedPreviewPalette(
   val background: Color,
   val surface: Color,
   val accent: Color,
+  val onAccent: Color,
   val textPrimary: Color,
   val textSecondary: Color,
 )
@@ -91,6 +92,9 @@ fun WidgetComposePreview(
       if (completed) blueprint.theme.completionAccentColor else blueprint.theme.accentColor,
       Color(0xFF00E5FF),
     )
+  val surfaceTarget = parseHex(blueprint.theme.surfaceColor, Color(0xFF171B24))
+  val textPrimaryTarget = parseHex(blueprint.theme.textColor, Color(0xFFF5F7FA))
+  val textSecondaryTarget = parseHex(blueprint.theme.secondaryTextColor, Color(0xFF9BA3B4))
 
   val animatedBg by
     animateColorAsState(
@@ -98,20 +102,39 @@ fun WidgetComposePreview(
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
       label = "widget_bg",
     )
+  val animatedSurface by
+    animateColorAsState(
+      targetValue = surfaceTarget,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "widget_surface",
+    )
   val animatedAccent by
     animateColorAsState(
       targetValue = accentTarget,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
       label = "widget_accent",
     )
+  val animatedTextPrimary by
+    animateColorAsState(
+      targetValue = textPrimaryTarget,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "widget_text_primary",
+    )
+  val animatedTextSecondary by
+    animateColorAsState(
+      targetValue = textSecondaryTarget,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "widget_text_secondary",
+    )
 
   val palette =
     ResolvedPreviewPalette(
       background = animatedBg,
-      surface = parseHex(blueprint.theme.surfaceColor, Color(0xFF171B24)),
+      surface = animatedSurface,
       accent = animatedAccent,
-      textPrimary = parseHex(blueprint.theme.textColor, Color(0xFFF5F7FA)),
-      textSecondary = parseHex(blueprint.theme.secondaryTextColor, Color(0xFF9BA3B4)),
+      onAccent = contrastForegroundFor(accentTarget),
+      textPrimary = animatedTextPrimary,
+      textSecondary = animatedTextSecondary,
     )
 
   val maxWidth =
@@ -288,7 +311,7 @@ private fun RenderPreviewNode(
           TextTone.PRIMARY -> palette.textPrimary
           TextTone.SECONDARY -> palette.textSecondary
           TextTone.ACCENT -> palette.accent
-          TextTone.ON_ACCENT -> Color(0xFF061014)
+          TextTone.ON_ACCENT -> palette.onAccent
         }
       Text(
         text = resolved,
@@ -420,9 +443,9 @@ private fun RenderPreviewNode(
             colors =
               ButtonDefaults.buttonColors(
                 containerColor = palette.accent,
-                contentColor = Color(0xFF061014),
+                contentColor = palette.onAccent,
                 disabledContainerColor = palette.accent.copy(alpha = 0.85f),
-                disabledContentColor = Color(0xFF061014),
+                disabledContentColor = palette.onAccent,
               ),
           ) {
             Text(
@@ -537,7 +560,7 @@ private fun RenderPreviewNode(
             CheckboxDefaults.colors(
               checkedColor = palette.accent,
               uncheckedColor = palette.textSecondary,
-              checkmarkColor = Color(0xFF061014),
+              checkmarkColor = palette.onAccent,
             ),
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -567,4 +590,9 @@ private fun RenderPreviewNode(
 
 private fun parseHex(hex: String, fallback: Color): Color {
   return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+}
+
+private fun contrastForegroundFor(bg: Color): Color {
+  val luminance = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+  return if (luminance > 0.55f) Color(0xFF061014) else Color(0xFFFFFFFF)
 }

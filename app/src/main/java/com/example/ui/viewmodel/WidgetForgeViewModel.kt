@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.example.ai.AiWidgetGenerator
 import com.example.ai.PromptTemplate
 import com.example.data.AiProviderType
@@ -13,6 +14,7 @@ import com.example.data.ProviderPreferences
 import com.example.data.ProviderProfile
 import com.example.data.ProviderSettingsState
 import com.example.data.WidgetRepository
+import com.example.glance.ForgeGlanceWidget
 import com.example.glance.PinWidgetOutcome
 import com.example.glance.WidgetPinHelper
 import com.example.model.WidgetAction
@@ -21,6 +23,7 @@ import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetEngine
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
+import com.example.model.WidgetThemePreset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +67,7 @@ data class StudioUiState(
   val promptInput: String = "",
   val refineInput: String = "",
   val preferredSize: WidgetSizePreset = WidgetSizePreset.WIDE_4X2,
+  val selectedThemePreset: WidgetThemePreset? = null,
   val activeBlueprint: WidgetBlueprint? = null,
   val isSimulationMode: Boolean = true,
   val previewState: Map<String, WidgetStateValue> = emptyMap(),
@@ -158,6 +162,52 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     }
   }
 
+  fun onThemePresetSelected(preset: WidgetThemePreset) {
+    val currentActive = _studioState.value.activeBlueprint
+    if (currentActive == null) {
+      _studioState.update { state ->
+        state.copy(
+          selectedThemePreset = if (state.selectedThemePreset == preset) null else preset
+        )
+      }
+      return
+    }
+    val updated =
+      currentActive.copy(
+        theme = preset.theme,
+        updatedAt = System.currentTimeMillis(),
+      )
+    _studioState.update { state ->
+      state.copy(
+        selectedThemePreset = preset,
+        activeBlueprint = updated,
+        simulationLog =
+          if (state.isSimulationMode) {
+            appendLog(state.simulationLog, "Theme → ${preset.displayName}")
+          } else {
+            state.simulationLog
+          },
+      )
+    }
+    viewModelScope.launch {
+      repository.saveBlueprint(updated)
+      syncPinnedWidgetsForBlueprint(updated.id)
+    }
+  }
+
+  private suspend fun syncPinnedWidgetsForBlueprint(blueprintId: String) {
+    val pinned = repository.getPinnedInstancesForBlueprint(blueprintId)
+    if (pinned.isEmpty()) return
+    val app = getApplication<Application>()
+    val manager = GlanceAppWidgetManager(app)
+    for (instance in pinned) {
+      runCatching {
+        val glanceId = manager.getGlanceIdBy(instance.appWidgetId)
+        ForgeGlanceWidget(slotClass = instance.slotClass).update(app, glanceId)
+      }
+    }
+  }
+
   fun prefillPromptFromTemplate(template: PromptTemplate) {
     _studioState.update {
       it.copy(
@@ -211,6 +261,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       it.copy(
         activeBlueprint = blueprint,
         preferredSize = blueprint.sizePreset,
+        selectedThemePreset = WidgetThemePreset.fromTheme(blueprint.theme),
         isSimulationMode = true,
         previewState = blueprint.initialState,
         previewApiData = emptyMap(),
@@ -233,6 +284,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     }
     val activeProfile = providerSettings.value.activeProfile
     val preferredSize = _studioState.value.preferredSize
+    val selectedThemePreset = _studioState.value.selectedThemePreset
 
     viewModelScope.launch {
       _studioState.update {
@@ -253,22 +305,34 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           },
         )
       result
-        .onSuccess { blueprint ->
-          repository.saveBlueprint(blueprint)
+        .onSuccess { generated ->
+          val finalBlueprint =
+            if (selectedThemePreset != null) {
+              generated.copy(theme = selectedThemePreset.theme)
+            } else {
+              generated
+            }
+          repository.saveBlueprint(finalBlueprint)
           _studioState.update {
             it.copy(
-              activeBlueprint = blueprint,
-              preferredSize = blueprint.sizePreset,
+              activeBlueprint = finalBlueprint,
+              preferredSize = finalBlueprint.sizePreset,
+              selectedThemePreset =
+                selectedThemePreset ?: WidgetThemePreset.fromTheme(finalBlueprint.theme),
               isSimulationMode = true,
-              previewState = blueprint.initialState,
+              previewState = finalBlueprint.initialState,
               previewApiData = emptyMap(),
               lastApiFetchAt = null,
               simulationLog =
-                listOf(SimulationEvent(summary = "Simulation ready (${blueprint.sizePreset.gridLabel})")),
+                listOf(
+                  SimulationEvent(
+                    summary = "Simulation ready (${finalBlueprint.sizePreset.gridLabel})"
+                  )
+                ),
               generationStatus = GenerationStatus.Idle,
             )
           }
-          if (blueprint.dataSource != null) {
+          if (finalBlueprint.dataSource != null) {
             refreshPreviewApi()
           }
         }
@@ -314,6 +378,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
               activeBlueprint = updated,
               preferredSize = updated.sizePreset,
+              selectedThemePreset = WidgetThemePreset.fromTheme(updated.theme),
               previewState = updated.initialState,
               refineInput = "",
               simulationLog = appendLog(it.simulationLog, "Refined widget layout"),
@@ -431,6 +496,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
           it.copy(
             activeBlueprint = normalized,
             preferredSize = normalized.sizePreset,
+            selectedThemePreset = WidgetThemePreset.fromTheme(normalized.theme),
             previewState = normalized.initialState,
             simulationLog = appendLog(it.simulationLog, "Applied raw JSON edit"),
             isInspectorVisible = false,

@@ -167,6 +167,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                 onPromptChanged = viewModel::onPromptChanged,
                 onRefineChanged = viewModel::onRefineChanged,
                 onSizeSelected = viewModel::onPreferredSizeSelected,
+                onThemeSelected = viewModel::onThemePresetSelected,
                 onGenerate = viewModel::generateFromPrompt,
                 onRefine = viewModel::refineActiveWidget,
                 onClearWidget = viewModel::clearActiveWidget,

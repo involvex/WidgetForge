@@ -167,6 +167,9 @@ class WidgetRepository(
       appWidgetIds.forEach { dao.deletePinnedInstance(it) }
     }
 
+  suspend fun getPinnedInstancesForBlueprint(blueprintId: String): List<PinnedWidgetInstanceEntity> =
+    withContext(Dispatchers.IO) { dao.getPinnedInstancesForBlueprint(blueprintId) }
+
   suspend fun fetchPreviewApiData(blueprint: WidgetBlueprint): Result<Map<String, String>> {
     val ds = blueprint.dataSource ?: return Result.success(emptyMap())
     return apiFetcher.fetchData(ds)

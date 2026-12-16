@@ -102,6 +102,7 @@ import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetSizePreset
+import com.example.model.WidgetThemePreset
 import com.example.ui.preview.WidgetComposePreview
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.rememberStudioHaptics
@@ -117,6 +118,7 @@ fun StudioScreen(
   onPromptChanged: (String) -> Unit,
   onRefineChanged: (String) -> Unit,
   onSizeSelected: (WidgetSizePreset) -> Unit,
+  onThemeSelected: (WidgetThemePreset) -> Unit,
   onGenerate: (String?) -> Unit,
   onRefine: () -> Unit,
   onClearWidget: () -> Unit,
@@ -226,11 +228,16 @@ fun StudioScreen(
         StudioZeroState(
           promptInput = studioState.promptInput,
           selectedSize = studioState.preferredSize,
+          selectedTheme = studioState.selectedThemePreset,
           isGenerating = isGenerating,
           onPromptChanged = onPromptChanged,
           onSizeSelected = {
             haptics.tick()
             onSizeSelected(it)
+          },
+          onThemeSelected = {
+            haptics.tick()
+            onThemeSelected(it)
           },
           onGenerate = {
             haptics.tap()
@@ -249,6 +256,7 @@ fun StudioScreen(
           studioState = studioState,
           isGenerating = isGenerating,
           onSizeSelected = onSizeSelected,
+          onThemeSelected = onThemeSelected,
           onPreviewAction = onPreviewAction,
           onRefreshApi = onRefreshApi,
           onToggleSimulationMode = onToggleSimulationMode,
@@ -339,9 +347,11 @@ fun StudioScreen(
 private fun StudioZeroState(
   promptInput: String,
   selectedSize: WidgetSizePreset,
+  selectedTheme: WidgetThemePreset?,
   isGenerating: Boolean,
   onPromptChanged: (String) -> Unit,
   onSizeSelected: (WidgetSizePreset) -> Unit,
+  onThemeSelected: (WidgetThemePreset) -> Unit,
   onGenerate: () -> Unit,
   onOpenTemplates: () -> Unit,
   onStarterClick: (StarterPrompt) -> Unit,
@@ -406,6 +416,27 @@ private fun StudioZeroState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           SizePresetRow(selectedSize = selectedSize, onSizeSelected = onSizeSelected)
+        }
+
+        // Preset Widget Theme Selector
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Widget Theme",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = selectedTheme?.displayName ?: "AI Auto",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          ThemePresetRow(selectedTheme = selectedTheme, onThemeSelected = onThemeSelected)
         }
 
         Button(
@@ -522,6 +553,7 @@ private fun StudioActiveWorkspace(
   studioState: StudioUiState,
   isGenerating: Boolean,
   onSizeSelected: (WidgetSizePreset) -> Unit,
+  onThemeSelected: (WidgetThemePreset) -> Unit,
   onPreviewAction: (WidgetAction) -> Unit,
   onRefreshApi: () -> Unit,
   onToggleSimulationMode: (Boolean) -> Unit,
@@ -656,6 +688,32 @@ private fun StudioActiveWorkspace(
         onSizeSelected(it)
       },
     )
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Theme Color Preset",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = studioState.selectedThemePreset?.displayName ?: "Custom",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+      ThemePresetRow(
+        selectedTheme = studioState.selectedThemePreset,
+        onThemeSelected = {
+          haptics.tick()
+          onThemeSelected(it)
+        },
+      )
+    }
 
     // Simulated Home Screen Canvas with Subtle Neon Accent Halo
     val dotColor = MaterialTheme.colorScheme.outline
@@ -1033,6 +1091,62 @@ private fun SizePresetRow(
       )
     }
   }
+}
+
+@Composable
+private fun ThemePresetRow(
+  selectedTheme: WidgetThemePreset?,
+  onThemeSelected: (WidgetThemePreset) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    WidgetThemePreset.entries.forEach { preset ->
+      val selected = preset == selectedTheme
+      val swatchBg = parsePresetHex(preset.theme.backgroundColor, MaterialTheme.colorScheme.surface)
+      val swatchAccent = parsePresetHex(preset.theme.accentColor, MaterialTheme.colorScheme.primary)
+      val swatchBorder =
+        if (preset == WidgetThemePreset.MINIMALIST_LIGHT) {
+          Color(0xFFCBD5E1)
+        } else {
+          swatchAccent
+        }
+      FilterChip(
+        selected = selected,
+        onClick = { onThemeSelected(preset) },
+        leadingIcon = {
+          Box(
+            modifier =
+              Modifier.size(18.dp)
+                .background(swatchBg, CircleShape)
+                .drawBehind {
+                  drawCircle(
+                    color = swatchBorder,
+                    style = Stroke(width = 1.5.dp.toPx()),
+                  )
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier = Modifier.size(7.dp).background(swatchAccent, CircleShape)
+            )
+          }
+        },
+        label = { Text(preset.displayName) },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("theme_chip_${preset.name}"),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          ),
+      )
+    }
+  }
+}
+
+private fun parsePresetHex(hex: String, fallback: Color): Color {
+  return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
 }
 
 @Composable
