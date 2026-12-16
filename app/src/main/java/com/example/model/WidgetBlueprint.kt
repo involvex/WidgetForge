@@ -132,6 +132,37 @@ data class WidgetDataSource(
   val jsonBindings: Map<String, String> = emptyMap(),
 )
 
+enum class PollingUnit(val label: String) {
+  MINUTES("Mins"),
+  HOURS("Hours"),
+}
+
+object PollingIntervalHelper {
+  const val MIN_PERIODIC_MINUTES = 15
+  const val MAX_PERIODIC_MINUTES = 1440
+
+  val PRESET_MINUTES = listOf(0, 15, 30, 60, 180, 360)
+
+  fun normalizeMinutes(rawAmount: Int, unit: PollingUnit): Int {
+    if (rawAmount <= 0) return 0
+    val rawMinutes =
+      when (unit) {
+        PollingUnit.MINUTES -> rawAmount
+        PollingUnit.HOURS -> rawAmount * 60
+      }
+    return rawMinutes.coerceIn(MIN_PERIODIC_MINUTES, MAX_PERIODIC_MINUTES)
+  }
+
+  fun formatLabel(minutes: Int): String {
+    return when {
+      minutes <= 0 -> "Manual only"
+      minutes < 60 -> "Every ${minutes}m"
+      minutes % 60 == 0 -> "Every ${minutes / 60}h"
+      else -> "Every ${minutes / 60}h ${minutes % 60}m"
+    }
+  }
+}
+
 data class CompletionCondition(
   val allBooleansTrue: Boolean = false,
   val requiredTrueKeys: List<String> = emptyList(),

@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.model.CompletionCondition
+import com.example.model.PollingIntervalHelper
+import com.example.model.PollingUnit
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetCategory
@@ -157,5 +159,21 @@ class WidgetEngineTest {
       WidgetCategory.GENERAL,
       WidgetCategory.infer("My Counter", "Simple tally", "tap +1 button"),
     )
+  }
+
+  @Test
+  fun pollingIntervalHelperFormatsAndNormalizes() {
+    assertEquals("Manual only", PollingIntervalHelper.formatLabel(0))
+    assertEquals("Every 15m", PollingIntervalHelper.formatLabel(15))
+    assertEquals("Every 45m", PollingIntervalHelper.formatLabel(45))
+    assertEquals("Every 1h", PollingIntervalHelper.formatLabel(60))
+    assertEquals("Every 1h 30m", PollingIntervalHelper.formatLabel(90))
+    assertEquals("Every 6h", PollingIntervalHelper.formatLabel(360))
+
+    assertEquals(0, PollingIntervalHelper.normalizeMinutes(0, PollingUnit.MINUTES))
+    assertEquals(15, PollingIntervalHelper.normalizeMinutes(5, PollingUnit.MINUTES))
+    assertEquals(45, PollingIntervalHelper.normalizeMinutes(45, PollingUnit.MINUTES))
+    assertEquals(120, PollingIntervalHelper.normalizeMinutes(2, PollingUnit.HOURS))
+    assertEquals(1440, PollingIntervalHelper.normalizeMinutes(48, PollingUnit.HOURS))
   }
 }

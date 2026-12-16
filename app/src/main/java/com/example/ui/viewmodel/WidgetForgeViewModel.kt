@@ -18,6 +18,8 @@ import com.example.data.WidgetRepository
 import com.example.glance.ForgeGlanceWidget
 import com.example.glance.PinWidgetOutcome
 import com.example.glance.WidgetPinHelper
+import com.example.glance.WidgetSyncWorker
+import com.example.model.PollingIntervalHelper
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
@@ -541,13 +543,59 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     )
   }
 
+  fun updatePollingInterval(minutes: Int) {
+    val current = _studioState.value.activeBlueprint ?: return
+    val ds = current.dataSource ?: return
+    val normalized =
+      if (minutes <= 0) {
+        0
+      } else {
+        minutes.coerceIn(
+          PollingIntervalHelper.MIN_PERIODIC_MINUTES,
+          PollingIntervalHelper.MAX_PERIODIC_MINUTES,
+        )
+      }
+    val updated =
+      current.copy(
+        dataSource = ds.copy(refreshIntervalMinutes = normalized),
+        updatedAt = System.currentTimeMillis(),
+      )
+    val label = PollingIntervalHelper.formatLabel(normalized)
+    _studioState.update { state ->
+      state.copy(
+        activeBlueprint = updated,
+        simulationLog =
+          if (state.isSimulationMode) {
+            appendLog(state.simulationLog, "Polling → $label")
+          } else {
+            state.simulationLog
+          },
+        snackbarMessage = "Background polling set to $label",
+      )
+    }
+    viewModelScope.launch {
+      repository.saveBlueprint(updated)
+      val pinned = repository.getPinnedInstancesForBlueprint(updated.id)
+      WidgetSyncWorker.rescheduleForBlueprint(getApplication(), pinned, normalized)
+    }
+  }
+
   fun updateBlueprintMetadata(title: String, refreshIntervalMinutes: Int, apiUrl: String) {
     val current = _studioState.value.activeBlueprint ?: return
+    val normalizedInterval =
+      if (refreshIntervalMinutes <= 0) {
+        0
+      } else {
+        refreshIntervalMinutes.coerceIn(
+          PollingIntervalHelper.MIN_PERIODIC_MINUTES,
+          PollingIntervalHelper.MAX_PERIODIC_MINUTES,
+        )
+      }
     val updatedDataSource =
       if (current.dataSource != null && apiUrl.isNotBlank()) {
         current.dataSource.copy(
           url = apiUrl.trim(),
-          refreshIntervalMinutes = refreshIntervalMinutes,
+          refreshIntervalMinutes = normalizedInterval,
         )
       } else {
         current.dataSource
@@ -558,7 +606,17 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         dataSource = updatedDataSource,
         updatedAt = System.currentTimeMillis(),
       )
-    viewModelScope.launch { repository.saveBlueprint(updated) }
+    viewModelScope.launch {
+      repository.saveBlueprint(updated)
+      if (updatedDataSource != null) {
+        val pinned = repository.getPinnedInstancesForBlueprint(updated.id)
+        WidgetSyncWorker.rescheduleForBlueprint(
+          getApplication(),
+          pinned,
+          updatedDataSource.refreshIntervalMinutes,
+        )
+      }
+    }
     _studioState.update {
       it.copy(
         activeBlueprint = updated,

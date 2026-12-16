@@ -33,6 +33,7 @@ abstract class BaseForgeWidgetReceiver : GlanceAppWidgetReceiver() {
 
   override fun onDeleted(context: Context, appWidgetIds: IntArray) {
     super.onDeleted(context, appWidgetIds)
+    appWidgetIds.forEach { WidgetSyncWorker.cancelForWidget(context, it) }
     CoroutineScope(Dispatchers.IO).launch {
       WidgetRepository.getInstance(context).removePinnedInstances(appWidgetIds)
     }
@@ -90,10 +91,12 @@ class WidgetPinnedReceiver : BroadcastReceiver() {
             )
             val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
             ForgeGlanceWidget(slotClass = slotClass).update(context, glanceId)
-            if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
-              WidgetSyncWorker.schedulePeriodic(
-                context,
-                blueprint.dataSource.refreshIntervalMinutes.toLong(),
+            if (blueprint.dataSource != null) {
+              WidgetSyncWorker.schedulePeriodicForWidget(
+                context = context,
+                appWidgetId = appWidgetId,
+                intervalMinutes = blueprint.dataSource.refreshIntervalMinutes,
+                slotClass = slotClass,
               )
             }
           }

@@ -98,11 +98,13 @@ import androidx.compose.ui.unit.dp
 import com.example.ai.StarterPrompt
 import com.example.ai.WidgetPromptContract
 import com.example.data.ProviderSettingsState
+import com.example.model.PollingIntervalHelper
 import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetThemePreset
+import com.example.ui.components.ApiPollingConfigCard
 import com.example.ui.preview.WidgetComposePreview
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.rememberStudioHaptics
@@ -124,6 +126,7 @@ fun StudioScreen(
   onClearWidget: () -> Unit,
   onPreviewAction: (WidgetAction) -> Unit,
   onRefreshApi: () -> Unit,
+  onPollingIntervalSelected: (Int) -> Unit,
   onToggleSimulationMode: (Boolean) -> Unit,
   onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
@@ -259,6 +262,7 @@ fun StudioScreen(
           onThemeSelected = onThemeSelected,
           onPreviewAction = onPreviewAction,
           onRefreshApi = onRefreshApi,
+          onPollingIntervalSelected = onPollingIntervalSelected,
           onToggleSimulationMode = onToggleSimulationMode,
           onResetSimulationState = onResetSimulationState,
           onPinToHomeScreen = onPinToHomeScreen,
@@ -556,6 +560,7 @@ private fun StudioActiveWorkspace(
   onThemeSelected: (WidgetThemePreset) -> Unit,
   onPreviewAction: (WidgetAction) -> Unit,
   onRefreshApi: () -> Unit,
+  onPollingIntervalSelected: (Int) -> Unit,
   onToggleSimulationMode: (Boolean) -> Unit,
   onResetSimulationState: () -> Unit,
   onPinToHomeScreen: () -> Unit,
@@ -880,6 +885,14 @@ private fun StudioActiveWorkspace(
       )
     }
 
+    // Background Polling Configuration Panel for API-connected widgets
+    if (blueprint.dataSource != null) {
+      ApiPollingConfigCard(
+        dataSource = blueprint.dataSource,
+        onIntervalSelected = onPollingIntervalSelected,
+      )
+    }
+
     // Primary Export & Inspector Action Row
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -1014,7 +1027,8 @@ private fun SimulationConsoleCard(
           runCatching { URI(blueprint.dataSource.url).host ?: blueprint.dataSource.url }
             .getOrDefault(blueprint.dataSource.url)
         Text(
-          text = "API: $host • Refresh ${blueprint.dataSource.refreshIntervalMinutes}m",
+          text =
+            "API: $host • ${PollingIntervalHelper.formatLabel(blueprint.dataSource.refreshIntervalMinutes)}",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 1,
@@ -1313,15 +1327,19 @@ private fun WidgetInspectorBottomSheet(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Manual", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (mins, label) ->
-              FilterChip(
-                selected = refreshMinutes == mins,
-                onClick = { refreshMinutes = mins },
-                label = { Text(label) },
-                modifier = Modifier.heightIn(min = 48.dp),
-              )
-            }
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            listOf(0 to "Manual", 15 to "15m", 30 to "30m", 60 to "1h", 180 to "3h", 360 to "6h")
+              .forEach { (mins, label) ->
+                FilterChip(
+                  selected = refreshMinutes == mins,
+                  onClick = { refreshMinutes = mins },
+                  label = { Text(label) },
+                  modifier = Modifier.heightIn(min = 48.dp),
+                )
+              }
           }
         }
 

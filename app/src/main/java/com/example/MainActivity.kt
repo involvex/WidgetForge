@@ -173,6 +173,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                 onClearWidget = viewModel::clearActiveWidget,
                 onPreviewAction = viewModel::dispatchPreviewAction,
                 onRefreshApi = viewModel::refreshPreviewApi,
+                onPollingIntervalSelected = viewModel::updatePollingInterval,
                 onToggleSimulationMode = viewModel::setSimulationMode,
                 onResetSimulationState = viewModel::resetSimulationState,
                 onPinToHomeScreen = viewModel::pinActiveWidgetToHomeScreen,
