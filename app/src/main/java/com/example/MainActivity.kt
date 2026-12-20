@@ -206,6 +206,13 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
 
               AppTab.TEMPLATES ->
                 TemplatesScreen(
+                  onUsePrebuiltTemplate = { template ->
+                    viewModel.usePrebuiltTemplate(template)
+                    currentTab = AppTab.STUDIO
+                  },
+                  onPinPrebuiltTemplate = { template ->
+                    viewModel.pinPrebuiltTemplate(template)
+                  },
                   onPrefillPrompt = { template ->
                     viewModel.prefillPromptFromTemplate(template)
                     currentTab = AppTab.STUDIO

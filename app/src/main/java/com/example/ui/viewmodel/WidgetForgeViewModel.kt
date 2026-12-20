@@ -22,6 +22,8 @@ import com.example.glance.PinWidgetOutcome
 import com.example.glance.WidgetPinHelper
 import com.example.glance.WidgetSyncWorker
 import com.example.model.PollingIntervalHelper
+import com.example.model.PrebuiltTemplateCatalog
+import com.example.model.PrebuiltWidgetTemplate
 import com.example.model.TelemetryAggregator
 import com.example.model.TelemetryEventType
 import com.example.model.TelemetryRecord
@@ -276,6 +278,21 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         TemplateCategory.ALL -> WidgetCategory.GENERAL
       }
     generateFromPrompt(overridePrompt = template.prompt, overrideCategory = mappedCategory)
+  }
+
+  fun usePrebuiltTemplate(template: PrebuiltWidgetTemplate) {
+    val fresh = PrebuiltTemplateCatalog.instantiateBlueprint(template)
+    viewModelScope.launch { repository.saveBlueprint(fresh) }
+    loadBlueprintIntoStudio(fresh)
+    showSnackbar("Loaded \"${fresh.title}\" into Studio")
+  }
+
+  fun pinPrebuiltTemplate(template: PrebuiltWidgetTemplate) {
+    val fresh = PrebuiltTemplateCatalog.instantiateBlueprint(template)
+    viewModelScope.launch {
+      repository.saveBlueprint(fresh)
+      pinBlueprintToHomeScreen(fresh)
+    }
   }
 
   fun clearActiveWidget() {

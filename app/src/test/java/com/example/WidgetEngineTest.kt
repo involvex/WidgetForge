@@ -5,6 +5,7 @@ import com.example.model.GlanceCodeOptions
 import com.example.model.GlanceKotlinCodeGenerator
 import com.example.model.PollingIntervalHelper
 import com.example.model.PollingUnit
+import com.example.model.PrebuiltTemplateCatalog
 import com.example.model.TelemetryAggregator
 import com.example.model.TelemetryEventType
 import com.example.model.TelemetryRecord
@@ -311,5 +312,59 @@ class WidgetEngineTest {
       )
     assertFalse(uiOnlyCode.contains("GlanceAppWidgetReceiver"))
     assertFalse(uiOnlyCode.contains("ActionCallback"))
+  }
+
+  @Test
+  fun prebuiltTemplateCatalogProvidesValidCryptoWeatherAndNotesLayouts() {
+    val all = PrebuiltTemplateCatalog.ALL_TEMPLATES
+    assertTrue(all.size >= 10)
+    assertEquals(all.size, all.map { it.id }.toSet().size)
+
+    val featuredIds = PrebuiltTemplateCatalog.featuredTemplates().map { it.id }.toSet()
+    assertTrue("prebuilt_crypto_pulse" in featuredIds)
+    assertTrue("prebuilt_weather_live" in featuredIds)
+    assertTrue("prebuilt_quick_notes" in featuredIds)
+
+    assertTrue(PrebuiltTemplateCatalog.filter(query = "crypto").isNotEmpty())
+    assertTrue(PrebuiltTemplateCatalog.filter(query = "weather").isNotEmpty())
+    assertTrue(PrebuiltTemplateCatalog.filter(query = "quick notes").isNotEmpty())
+    assertTrue(
+      PrebuiltTemplateCatalog.filter(category = WidgetCategory.FINANCE).all {
+        it.category == WidgetCategory.FINANCE
+      }
+    )
+
+    all.forEach { template ->
+      val bp1 = PrebuiltTemplateCatalog.instantiateBlueprint(template, nowMillis = 100L) { "id-1" }
+      val bp2 = PrebuiltTemplateCatalog.instantiateBlueprint(template, nowMillis = 200L) { "id-2" }
+      assertEquals("id-1", bp1.id)
+      assertEquals("id-2", bp2.id)
+      assertEquals(100L, bp1.createdAt)
+      assertEquals(200L, bp2.updatedAt)
+      val ds = bp1.dataSource
+      if (ds != null) {
+        assertTrue(ds.url.startsWith("https://"))
+        assertTrue(ds.jsonBindings.isNotEmpty())
+      }
+    }
+
+    val quickNotes = all.first { it.id == "prebuilt_quick_notes" }.createBlueprint()
+    var state = quickNotes.initialState
+    state =
+      WidgetEngine.applyAction(
+        WidgetAction.CycleOption("board", listOf("Inbox", "Ideas", "Errands")),
+        quickNotes,
+        state,
+      )
+    assertEquals("Ideas", WidgetEngine.interpolate("{{state.board}}", state, emptyMap()))
+    state = WidgetEngine.applyAction(WidgetAction.ToggleState("n1"), quickNotes, state)
+    assertEquals(
+      "1/3",
+      WidgetEngine.interpolate("{{completed_count}}/{{total_count}}", state, emptyMap()),
+    )
+    assertFalse(WidgetEngine.isCompletionActive(quickNotes, state))
+    state = WidgetEngine.applyAction(WidgetAction.ToggleState("n2"), quickNotes, state)
+    state = WidgetEngine.applyAction(WidgetAction.ToggleState("n3"), quickNotes, state)
+    assertTrue(WidgetEngine.isCompletionActive(quickNotes, state))
   }
 }
