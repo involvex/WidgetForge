@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "dev.involvex"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.widgetforge.qvkxmp"
+    applicationId = "dev.involvex.widgetforge"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

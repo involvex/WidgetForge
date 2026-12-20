@@ -15,7 +15,7 @@
         android:theme="@style/Theme.MyApplication">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication"
@@ -27,7 +27,7 @@
         </activity>
 
         <activity
-            android:name=".glance.WidgetPickerConfigureActivity"
+            android:name="com.example.glance.WidgetPickerConfigureActivity"
             android:exported="true"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
@@ -36,7 +36,7 @@
         </activity>
 
         <receiver
-            android:name=".glance.CompactWidgetReceiver"
+            android:name="com.example.glance.CompactWidgetReceiver"
             android:exported="true"
             android:label="WidgetForge Compact (2×2)">
             <intent-filter>
@@ -48,7 +48,7 @@
         </receiver>
 
         <receiver
-            android:name=".glance.WideWidgetReceiver"
+            android:name="com.example.glance.WideWidgetReceiver"
             android:exported="true"
             android:label="WidgetForge Wide (4×2)">
             <intent-filter>
@@ -60,7 +60,7 @@
         </receiver>
 
         <receiver
-            android:name=".glance.LargeWidgetReceiver"
+            android:name="com.example.glance.LargeWidgetReceiver"
             android:exported="true"
             android:label="WidgetForge Large (4×4)">
             <intent-filter>
@@ -72,7 +72,7 @@
         </receiver>
 
         <receiver
-            android:name=".glance.WidgetPinnedReceiver"
+            android:name="com.example.glance.WidgetPinnedReceiver"
             android:exported="false" />
 
     </application>
