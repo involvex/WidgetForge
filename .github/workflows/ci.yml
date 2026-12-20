@@ -40,16 +40,16 @@ jobs:
               run: chmod +x gradlew
 
             - name: Compile debug Kotlin
-              run: ./gradlew compileDebugKotlin --no-daemon --no-parallel
+              run: ./gradlew compileDebugKotlin
 
             - name: Lint
-              run: ./gradlew lint --no-daemon --no-parallel
+              run: ./gradlew lint
 
             - name: Unit tests
-              run: ./gradlew testDebugUnitTest --no-daemon
+              run: ./gradlew testDebugUnitTest
 
             - name: Assemble debug
-              run: ./gradlew assembleDebug --no-daemon
+              run: ./gradlew assembleDebug
 
             - name: Upload debug APK
               uses: actions/upload-artifact@v7

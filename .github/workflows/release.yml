@@ -43,14 +43,15 @@ jobs:
             - name: Ensure Gradle wrapper is executable
               run: chmod +x gradlew
 
-            - name: Build Debug and release
+            - name: Assemble debug APK
               run: ./gradlew assembleDebug
 
             - name: Upload artifacts
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: WidgetForge-Release.apk
                   path: app/build/outputs/apk/debug/app-debug.apk
+                  if-no-files-found: error
 
             - name: Create GitHub Release
               uses: softprops/action-gh-release@v3
@@ -59,5 +60,5 @@ jobs:
                   files: app/build/outputs/apk/debug/app-debug.apk
                   body: |
                       Build for ${{ github.ref_name }}
-                      [Download APK](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/WidgetForge-Debug.apk)
+                      [Download APK](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/app-debug.apk)
                       [View on GitHub](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})
