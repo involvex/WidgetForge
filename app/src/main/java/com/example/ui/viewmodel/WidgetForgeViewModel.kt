@@ -15,6 +15,8 @@ import com.example.data.ProviderPreferences
 import com.example.data.ProviderProfile
 import com.example.data.ProviderSettingsState
 import com.example.data.WidgetRepository
+import com.example.firebase.ensureFirebaseAndAppCheck
+import com.example.firebase.firebaseNotConfiguredMessage
 import com.example.glance.ForgeGlanceWidget
 import com.example.glance.PinWidgetOutcome
 import com.example.glance.WidgetPinHelper
@@ -320,6 +322,17 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       return
     }
     val activeProfile = providerSettings.value.activeProfile
+    if (activeProfile.type == AiProviderType.BUILT_IN_GEMINI &&
+        !ensureFirebaseAndAppCheck(getApplication())) {
+      _studioState.update {
+        it.copy(
+          promptInput = prompt,
+          generationStatus =
+            GenerationStatus.Error(firebaseNotConfiguredMessage(getApplication())),
+        )
+      }
+      return
+    }
     val preferredSize = _studioState.value.preferredSize
     val selectedThemePreset = _studioState.value.selectedThemePreset
 
@@ -437,6 +450,16 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     val refinePrompt = _studioState.value.refineInput.trim()
     if (refinePrompt.isEmpty()) return
     val activeProfile = providerSettings.value.activeProfile
+    if (activeProfile.type == AiProviderType.BUILT_IN_GEMINI &&
+        !ensureFirebaseAndAppCheck(getApplication())) {
+      _studioState.update {
+        it.copy(
+          generationStatus =
+            GenerationStatus.Error(firebaseNotConfiguredMessage(getApplication()))
+        )
+      }
+      return
+    }
 
     viewModelScope.launch {
       _studioState.update {
@@ -839,6 +862,15 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
   fun testProvider(profile: ProviderProfile) {
     viewModelScope.launch {
       providerPrefs.updateProfile(profile)
+      if (profile.type == AiProviderType.BUILT_IN_GEMINI &&
+          !ensureFirebaseAndAppCheck(getApplication())) {
+        _providerTests.update {
+          it +
+            (profile.type to
+              ProviderTestStatus.Failure(firebaseNotConfiguredMessage(getApplication())))
+        }
+        return@launch
+      }
       _providerTests.update { it + (profile.type to ProviderTestStatus.Testing) }
       try {
         val result = aiGenerator.testProviderConnection(profile)
