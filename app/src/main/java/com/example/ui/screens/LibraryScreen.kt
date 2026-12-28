@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
@@ -87,6 +88,7 @@ fun LibraryScreen(
   onDelete: (WidgetBlueprint) -> Unit,
   onImportJson: (String) -> Boolean,
   onGoToStudio: () -> Unit,
+  onGoToTemplates: () -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -300,12 +302,27 @@ fun LibraryScreen(
           )
           Text("Your library is empty", style = MaterialTheme.typography.titleLarge)
           Text(
-            text = "Generate an interactive widget in the Studio or import a JSON template.",
+            text = "Place a ready-made layout, generate a widget in Studio, or import JSON.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Spacer(modifier = Modifier.height(6.dp))
           Button(
+            onClick = {
+              haptics.tap()
+              onGoToTemplates()
+            },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("library_empty_go_templates"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.DashboardCustomize,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Browse Templates")
+          }
+          OutlinedButton(
             onClick = {
               haptics.tap()
               onGoToStudio()

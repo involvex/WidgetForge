@@ -281,19 +281,27 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
   }
 
   fun usePrebuiltTemplate(template: PrebuiltWidgetTemplate) {
-    val fresh = PrebuiltTemplateCatalog.instantiateBlueprint(template)
-    viewModelScope.launch { repository.saveBlueprint(fresh) }
-    loadBlueprintIntoStudio(fresh)
-    showSnackbar("Loaded \"${fresh.title}\" into Studio")
+    viewModelScope.launch {
+      val blueprint = resolvePrebuiltBlueprint(template)
+      repository.saveBlueprint(blueprint)
+      loadBlueprintIntoStudio(blueprint)
+      showSnackbar("Loaded \"${blueprint.title}\" into Studio")
+    }
   }
 
   fun pinPrebuiltTemplate(template: PrebuiltWidgetTemplate) {
-    val fresh = PrebuiltTemplateCatalog.instantiateBlueprint(template)
     viewModelScope.launch {
-      repository.saveBlueprint(fresh)
-      pinBlueprintToHomeScreen(fresh)
+      val blueprint = resolvePrebuiltBlueprint(template)
+      repository.saveBlueprint(blueprint)
+      pinBlueprintToHomeScreen(blueprint)
     }
   }
+
+  private suspend fun resolvePrebuiltBlueprint(template: PrebuiltWidgetTemplate): WidgetBlueprint =
+    PrebuiltTemplateCatalog.resolveSavedOrInstantiate(
+      template = template,
+      saved = repository.getSavedBlueprints(),
+    )
 
   fun clearActiveWidget() {
     _studioState.update {
@@ -762,7 +770,11 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     val current = _studioState.value.activeBlueprint ?: return
     pinBlueprintToHomeScreen(
       blueprint = current,
-      runtimeState = current.initialState,
+      runtimeState =
+        WidgetPinHelper.runtimeStateForPin(
+          previewState = _studioState.value.previewState,
+          initialState = current.initialState,
+        ),
       apiData = _studioState.value.previewApiData,
     )
   }

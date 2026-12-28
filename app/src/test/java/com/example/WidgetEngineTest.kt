@@ -367,4 +367,39 @@ class WidgetEngineTest {
     state = WidgetEngine.applyAction(WidgetAction.ToggleState("n3"), quickNotes, state)
     assertTrue(WidgetEngine.isCompletionActive(quickNotes, state))
   }
+
+  @Test
+  fun prebuiltTemplateResolveReusesSavedCopyAndInstantiatesWhenMissing() {
+    val template = PrebuiltTemplateCatalog.ALL_TEMPLATES.first { it.id == "prebuilt_quick_notes" }
+    val savedCopy =
+      PrebuiltTemplateCatalog.instantiateBlueprint(template, nowMillis = 50L) { "saved-notes" }
+    val other =
+      PrebuiltTemplateCatalog.instantiateBlueprint(
+        PrebuiltTemplateCatalog.ALL_TEMPLATES.first { it.id == "prebuilt_crypto_pulse" },
+        nowMillis = 40L,
+      ) { "saved-crypto" }
+
+    val reused =
+      PrebuiltTemplateCatalog.resolveSavedOrInstantiate(
+        template = template,
+        saved = listOf(other, savedCopy),
+        nowMillis = 90L,
+      ) { "fresh-notes" }
+    assertEquals("saved-notes", reused.id)
+    assertEquals(savedCopy.title, reused.title)
+
+    val created =
+      PrebuiltTemplateCatalog.resolveSavedOrInstantiate(
+        template = template,
+        saved = listOf(other),
+        nowMillis = 90L,
+      ) { "fresh-notes" }
+    assertEquals("fresh-notes", created.id)
+    assertEquals(90L, created.createdAt)
+    assertTrue(PrebuiltTemplateCatalog.matchesSavedCopy(created, template))
+    assertFalse(PrebuiltTemplateCatalog.matchesSavedCopy(other, template))
+
+    val customized = savedCopy.copy(title = "My Notes")
+    assertFalse(PrebuiltTemplateCatalog.matchesSavedCopy(customized, template))
+  }
 }
