@@ -121,3 +121,10 @@ See `metadata.json` for the app's declared capabilities (`MAJOR_CAPABILITY_SERVE
 - Prefer Compose + Material 3 for UI; Glance for home-screen widget surfaces.
 - Route AI through Firebase AI (built-in Gemini) or user-configured custom providers — do not add new AI SDKs without discussion.
 - Keep secrets in `.env` via the Secrets Gradle Plugin.
+
+## Current work
+- Templates release batch: ship the prebuilt catalog with picker/library placement, pin-state reuse, and per-widget sync.
+
+## Learned workspace facts
+- Launcher widget placement and in-app pin both schedule API refresh with `WidgetSyncWorker.schedulePeriodicForWidget()`.
+- Prebuilt template Use/Pin reuses a saved copy when title, prompt, and data-source URL still match the catalog source.

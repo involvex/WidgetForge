@@ -96,6 +96,13 @@ class WidgetRepository(
       WidgetBlueprintCodec.fromJson(entity.blueprintJson, entity.prompt).getOrNull()
     }
 
+  suspend fun getSavedBlueprints(): List<WidgetBlueprint> =
+    withContext(Dispatchers.IO) {
+      dao.getAllBlueprints().mapNotNull { entity ->
+        WidgetBlueprintCodec.fromJson(entity.blueprintJson, entity.prompt).getOrNull()
+      }
+    }
+
   suspend fun saveBlueprint(blueprint: WidgetBlueprint) =
     withContext(Dispatchers.IO) {
       val now = System.currentTimeMillis()

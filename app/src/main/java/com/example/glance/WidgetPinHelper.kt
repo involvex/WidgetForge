@@ -23,6 +23,16 @@ sealed interface PinWidgetOutcome {
 
 object WidgetPinHelper {
 
+  fun runtimeStateForPin(
+    previewState: Map<String, WidgetStateValue>,
+    initialState: Map<String, WidgetStateValue>,
+  ): Map<String, WidgetStateValue> = previewState.ifEmpty { initialState }
+
+  fun resolvePinBlueprintId(
+    extraBlueprintId: String?,
+    pendingBlueprintId: String?,
+  ): String? = extraBlueprintId ?: pendingBlueprintId
+
   suspend fun pinWidgetToHomeScreen(
     context: Context,
     blueprint: WidgetBlueprint,

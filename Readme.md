@@ -10,13 +10,14 @@
 | **UI** | Jetpack Compose + Material 3 |
 | **Widgets** | Glance (home-screen app widgets) |
 | **Package ID** | `dev.involvex.widgetforge` |
-| **Version** | 1.0 (versionCode 1) |
+| **Version** | 1.0.1 (versionCode 2) |
 
 ## What it does
 
 WidgetForge lets you create home-screen app widgets that:
 
 - **Generate content with AI** — built-in Gemini via Firebase AI (no API key required; App Check attestation handles auth), or user-configured custom providers (OpenAI, Anthropic, custom endpoints) entered in-app — keys are never hardcoded.
+- **Start from ready-made layouts** — Templates includes a prebuilt catalog (crypto, weather, notes, and more) that you can load in Studio or pin to the home screen.
 - **Run on the home screen** — interactive Glance widgets that refresh in the background via WorkManager.
 - **Store data locally** — Room database (KSP codegen) and DataStore Preferences.
 - **Call APIs** — OkHttp for networking, Moshi for JSON.
@@ -25,6 +26,7 @@ WidgetForge lets you create home-screen app widgets that:
 ## Features
 
 - Interactive, API-connected home-screen widgets (Glance + Material 3)
+- Prebuilt Templates catalog with one-tap load and home-screen pinning
 - Built-in Gemini via Firebase AI Logic (App Check: reCaptcha + debug providers)
 - Custom AI provider support (user-entered API keys/endpoints, stored locally)
 - Local persistence with Room and DataStore Preferences
@@ -139,9 +141,9 @@ app/src/main/java/com/example/
   data/        # Repository / data sources
   engine/      # Widget generation engine
   firebase/    # Firebase AI + App Check setup
-  glance/      # Glance home-screen widgets
-  model/       # Data models (Moshi-annotated)
-  ui/          # Jetpack Compose screens and navigation
+  glance/      # Glance home-screen widgets, pin helper, and launcher picker
+  model/       # Data models, prebuilt template catalog, Glance code export
+  ui/          # Jetpack Compose screens (Studio, Templates, Library, Providers)
 ```
 
 Follow this package structure when adding new features. Prefer Compose + Material 3 for UI and Glance for home-screen widget surfaces.

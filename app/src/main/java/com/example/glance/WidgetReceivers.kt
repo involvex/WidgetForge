@@ -11,6 +11,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.example.data.ProviderPreferences
 import com.example.data.WidgetRepository
+import com.example.model.WidgetSizePreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,6 +56,13 @@ class LargeWidgetReceiver : BaseForgeWidgetReceiver() {
     ForgeGlanceWidget(slotClass = LargeWidgetReceiver::class.java.name)
 }
 
+fun slotClassForSize(size: WidgetSizePreset): String =
+  when (size) {
+    WidgetSizePreset.COMPACT_2X2 -> CompactWidgetReceiver::class.java.name
+    WidgetSizePreset.WIDE_4X2 -> WideWidgetReceiver::class.java.name
+    WidgetSizePreset.LARGE_4X4 -> LargeWidgetReceiver::class.java.name
+  }
+
 class WidgetPinnedReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val appWidgetId =
@@ -71,7 +79,9 @@ class WidgetPinnedReceiver : BroadcastReceiver() {
     CoroutineScope(Dispatchers.IO).launch {
       try {
         val prefs = ProviderPreferences(context)
-        val blueprintId = extraBlueprintId ?: prefs.consumePendingPinBlueprintId()
+        val pendingBlueprintId = prefs.consumePendingPinBlueprintId()
+        val blueprintId =
+          WidgetPinHelper.resolvePinBlueprintId(extraBlueprintId, pendingBlueprintId)
         if (blueprintId != null) {
           val repo = WidgetRepository.getInstance(context)
           val blueprint = repo.getBlueprint(blueprintId)

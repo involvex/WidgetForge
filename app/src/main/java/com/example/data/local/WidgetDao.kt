@@ -11,6 +11,9 @@ interface WidgetDao {
   @Query("SELECT * FROM widget_blueprints ORDER BY updatedAt DESC")
   fun observeAllBlueprints(): Flow<List<WidgetBlueprintEntity>>
 
+  @Query("SELECT * FROM widget_blueprints ORDER BY updatedAt DESC")
+  suspend fun getAllBlueprints(): List<WidgetBlueprintEntity>
+
   @Query("SELECT * FROM widget_blueprints WHERE id = :id LIMIT 1")
   suspend fun getBlueprintById(id: String): WidgetBlueprintEntity?
 

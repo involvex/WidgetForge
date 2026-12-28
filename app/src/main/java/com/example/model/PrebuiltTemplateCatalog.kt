@@ -1080,4 +1080,28 @@ object PrebuiltTemplateCatalog {
       updatedAt = nowMillis,
     )
   }
+
+  fun matchesSavedCopy(
+    blueprint: WidgetBlueprint,
+    template: PrebuiltWidgetTemplate,
+  ): Boolean {
+    val source = template.createBlueprint()
+    return blueprint.prompt == source.prompt &&
+      blueprint.title == source.title &&
+      blueprint.dataSource?.url == source.dataSource?.url
+  }
+
+  fun findSavedCopy(
+    template: PrebuiltWidgetTemplate,
+    saved: List<WidgetBlueprint>,
+  ): WidgetBlueprint? = saved.firstOrNull { matchesSavedCopy(it, template) }
+
+  fun resolveSavedOrInstantiate(
+    template: PrebuiltWidgetTemplate,
+    saved: List<WidgetBlueprint>,
+    nowMillis: Long = System.currentTimeMillis(),
+    idFactory: () -> String = { UUID.randomUUID().toString() },
+  ): WidgetBlueprint =
+    findSavedCopy(template, saved)
+      ?: instantiateBlueprint(template, nowMillis = nowMillis, idFactory = idFactory)
 }

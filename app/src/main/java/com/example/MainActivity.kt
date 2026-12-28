@@ -242,6 +242,7 @@ fun WidgetForgeApp(viewModel: WidgetForgeViewModel = viewModel()) {
                     ok
                   },
                   onGoToStudio = { currentTab = AppTab.STUDIO },
+                  onGoToTemplates = { currentTab = AppTab.TEMPLATES },
                   onShowMessage = viewModel::showSnackbar,
                 )
 

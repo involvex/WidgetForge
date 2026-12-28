@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,8 +43,9 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainActivity
 import com.example.data.WidgetRepository
+import com.example.model.PrebuiltTemplateCatalog
+import com.example.model.PrebuiltWidgetTemplate
 import com.example.model.WidgetBlueprint
-import com.example.model.WidgetSizePreset
 import com.example.ui.theme.WidgetForgeTheme
 import kotlinx.coroutines.launch
 
@@ -77,39 +77,20 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
 
         WidgetPickerScreen(
           blueprints = blueprints,
-          onSelect = { blueprint ->
+          templates = PrebuiltTemplateCatalog.ALL_TEMPLATES,
+          onSelectBlueprint = { blueprint ->
+            scope.launch { bindAndFinish(repository, appWidgetId, blueprint) }
+          },
+          onSelectTemplate = { template ->
             scope.launch {
-              val slotClass =
-                when (blueprint.sizePreset) {
-                  WidgetSizePreset.COMPACT_2X2 -> CompactWidgetReceiver::class.java.name
-                  WidgetSizePreset.WIDE_4X2 -> WideWidgetReceiver::class.java.name
-                  WidgetSizePreset.LARGE_4X4 -> LargeWidgetReceiver::class.java.name
-                }
-              val apiData =
-                if (blueprint.dataSource != null) {
-                  repository.fetchPreviewApiData(blueprint).getOrDefault(emptyMap())
-                } else {
-                  emptyMap()
-                }
-              repository.bindPinnedInstance(
-                appWidgetId = appWidgetId,
-                blueprint = blueprint,
-                slotClass = slotClass,
-                initialRuntimeState = blueprint.initialState,
-                initialApiData = apiData,
-              )
-              val glanceId = GlanceAppWidgetManager(this@WidgetPickerConfigureActivity).getGlanceIdBy(appWidgetId)
-              ForgeGlanceWidget(slotClass = slotClass).update(this@WidgetPickerConfigureActivity, glanceId)
-              if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
-                WidgetSyncWorker.schedulePeriodic(
-                  this@WidgetPickerConfigureActivity,
-                  blueprint.dataSource.refreshIntervalMinutes.toLong(),
+              val saved = repository.getSavedBlueprints()
+              val blueprint =
+                PrebuiltTemplateCatalog.resolveSavedOrInstantiate(
+                  template = template,
+                  saved = saved,
                 )
-              }
-              val resultValue =
-                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-              setResult(RESULT_OK, resultValue)
-              finish()
+              repository.saveBlueprint(blueprint)
+              bindAndFinish(repository, appWidgetId, blueprint)
             }
           },
           onOpenStudio = {
@@ -120,13 +101,49 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
       }
     }
   }
+
+  private suspend fun bindAndFinish(
+    repository: WidgetRepository,
+    appWidgetId: Int,
+    blueprint: WidgetBlueprint,
+  ) {
+    val slotClass = slotClassForSize(blueprint.sizePreset)
+    val apiData =
+      if (blueprint.dataSource != null) {
+        repository.fetchPreviewApiData(blueprint).getOrDefault(emptyMap())
+      } else {
+        emptyMap()
+      }
+    repository.bindPinnedInstance(
+      appWidgetId = appWidgetId,
+      blueprint = blueprint,
+      slotClass = slotClass,
+      initialRuntimeState = blueprint.initialState,
+      initialApiData = apiData,
+    )
+    val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(appWidgetId)
+    ForgeGlanceWidget(slotClass = slotClass).update(this, glanceId)
+    if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
+      WidgetSyncWorker.schedulePeriodicForWidget(
+        context = this,
+        appWidgetId = appWidgetId,
+        intervalMinutes = blueprint.dataSource.refreshIntervalMinutes,
+        slotClass = slotClass,
+      )
+    }
+    val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+    setResult(RESULT_OK, resultValue)
+    finish()
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidgetPickerScreen(
   blueprints: List<WidgetBlueprint>,
-  onSelect: (WidgetBlueprint) -> Unit,
+  templates: List<PrebuiltWidgetTemplate>,
+  onSelectBlueprint: (WidgetBlueprint) -> Unit,
+  onSelectTemplate: (PrebuiltWidgetTemplate) -> Unit,
   onOpenStudio: () -> Unit,
 ) {
   Scaffold(
@@ -143,78 +160,119 @@ private fun WidgetPickerScreen(
       )
     },
   ) { innerPadding ->
-    if (blueprints.isEmpty()) {
-      Box(
-        modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(
-            imageVector = Icons.Rounded.Widgets,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-          )
-          Spacer(modifier = Modifier.height(12.dp))
-          Text(
-            text = "No saved widgets yet",
-            style = MaterialTheme.typography.titleMedium,
-          )
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(
-            text = "Generate your first widget in WidgetForge Studio, then place it here.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Spacer(modifier = Modifier.height(16.dp))
-          Button(
-            onClick = onOpenStudio,
-            modifier = Modifier.testTag("picker_open_studio_button"),
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentPadding = PaddingValues(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      if (blueprints.isEmpty()) {
+        item(key = "picker_empty_intro") {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            Text("Open Studio")
-          }
-        }
-      }
-    } else {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        items(blueprints, key = { it.id }) { blueprint ->
-          Card(
-            onClick = { onSelect(blueprint) },
-            colors =
-              CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth().testTag("picker_widget_card_${blueprint.id}"),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(16.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+            Icon(
+              imageVector = Icons.Rounded.Widgets,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+              text = "No saved widgets yet",
+              style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = "Place a ready-made layout below, or open Studio to create one.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+              onClick = onOpenStudio,
+              modifier = Modifier.testTag("picker_open_studio_button"),
             ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = blueprint.title,
-                  style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = blueprint.description,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Text(
-                text = blueprint.sizePreset.gridLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 12.dp),
-              )
+              Text("Open Studio")
             }
           }
         }
+      } else {
+        item(key = "picker_saved_header") {
+          Text(
+            text = "Saved widgets",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        items(blueprints, key = { it.id }) { blueprint ->
+          PickerChoiceCard(
+            title = blueprint.title,
+            description = blueprint.description,
+            sizeLabel = blueprint.sizePreset.gridLabel,
+            testTag = "picker_widget_card_${blueprint.id}",
+            onClick = { onSelectBlueprint(blueprint) },
+          )
+        }
       }
+
+      item(key = "picker_templates_header") {
+        Text(
+          text = "Ready layouts",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      items(templates, key = { "template_${it.id}" }) { template ->
+        val blueprint = template.createBlueprint()
+        PickerChoiceCard(
+          title = template.title,
+          description = template.subtitle,
+          sizeLabel = blueprint.sizePreset.gridLabel,
+          testTag = "picker_template_card_${template.id}",
+          onClick = { onSelectTemplate(template) },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PickerChoiceCard(
+  title: String,
+  description: String,
+  sizeLabel: String,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  Card(
+    onClick = onClick,
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = Modifier.fillMaxWidth().testTag(testTag),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = description,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Text(
+        text = sizeLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 12.dp),
+      )
     }
   }
 }
