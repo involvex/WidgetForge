@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Edit
@@ -242,7 +242,7 @@ fun PrebuiltTemplateCard(
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
           Icon(
-            imageVector = Icons.Rounded.AddToHomeScreen,
+            imageVector = Icons.AutoMirrored.Rounded.AddToHomeScreen,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
           )

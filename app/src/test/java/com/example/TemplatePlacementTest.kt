@@ -5,15 +5,21 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.ProviderPreferences
 import com.example.glance.CompactWidgetReceiver
 import com.example.glance.LargeWidgetReceiver
+import com.example.glance.PinWidgetOutcome
 import com.example.glance.WideWidgetReceiver
 import com.example.glance.WidgetPinHelper
 import com.example.glance.slotClassForSize
+import com.example.model.WidgetBlueprint
+import com.example.model.WidgetCategory
+import com.example.model.WidgetNode
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
+import com.example.model.WidgetTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -66,5 +72,42 @@ class TemplatePlacementTest {
     val consumed = prefs.consumePendingPinBlueprintId()
     assertEquals("pending-template", consumed)
     assertNull(prefs.settingsFlow.first().pendingPinBlueprintId)
+  }
+
+  @Test
+  fun failedPinLeavesNoPendingBlueprintId() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = ProviderPreferences(context)
+    prefs.setPendingPinBlueprintId("stale-pending")
+
+    val blueprint =
+      WidgetBlueprint(
+        id = "pin-fail-blueprint",
+        title = "Pin Fail",
+        description = "pending id cleanup",
+        prompt = "test",
+        sizePreset = WidgetSizePreset.WIDE_4X2,
+        category = WidgetCategory.GENERAL,
+        theme = WidgetTheme(),
+        initialState = emptyMap(),
+        root = WidgetNode.ColumnNode(),
+      )
+
+    val outcome =
+      WidgetPinHelper.pinWidgetToHomeScreen(
+        context = context,
+        blueprint = blueprint,
+        currentState = emptyMap(),
+        currentApiData = emptyMap(),
+      )
+
+    val pending = prefs.settingsFlow.first().pendingPinBlueprintId
+    when (outcome) {
+      PinWidgetOutcome.PromptLaunched -> assertEquals(blueprint.id, pending)
+      is PinWidgetOutcome.UnsupportedLauncher -> {
+        assertNull(pending)
+        assertTrue(outcome.reason.isNotBlank())
+      }
+    }
   }
 }

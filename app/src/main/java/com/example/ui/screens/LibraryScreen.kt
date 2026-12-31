@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -578,12 +578,18 @@ fun LibraryScreen(
   }
 
   deleteTarget?.let { target ->
+    val pinnedCount = pinnedCounts[target.id] ?: 0
     AlertDialog(
       onDismissRequest = { deleteTarget = null },
       title = { Text("Delete \"${target.title}\"?") },
       text = {
         Text(
-          text = "This removes the saved widget blueprint from your local library.",
+          text =
+            if (pinnedCount > 0) {
+              "This removes the saved widget from your library, unpins $pinnedCount home-screen instance(s), and stops their background refresh."
+            } else {
+              "This removes the saved widget blueprint from your local library."
+            },
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -750,7 +756,7 @@ private fun LibraryWidgetCard(
           shape = RoundedCornerShape(12.dp),
           contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-          Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
           Text(if (pinCount > 0) "Re-Pin" else "Pin", maxLines = 1)
         }

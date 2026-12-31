@@ -307,8 +307,10 @@ object WidgetBlueprintCodec {
     val keys = obj.keys()
     while (keys.hasNext()) {
       val k = keys.next()
-      val v = obj.opt(k)
-      when (v) {
+      when (val v: Any? = obj.opt(k)) {
+        null -> {
+          // JSONObject.NULL and missing values are skipped.
+        }
         is Boolean -> result[k] = WidgetStateValue.BoolVal(v)
         is Number -> result[k] = WidgetStateValue.NumVal(v.toDouble())
         is String -> result[k] = WidgetStateValue.StrVal(v)
@@ -320,6 +322,9 @@ object WidgetBlueprintCodec {
               result[k] = WidgetStateValue.NumVal(v.optDouble("value", 0.0))
             else -> result[k] = WidgetStateValue.StrVal(v.optString("value", ""))
           }
+        }
+        else -> {
+          // Ignore arrays and other JSON types so parsing stays backward compatible.
         }
       }
     }
@@ -486,7 +491,8 @@ object WidgetBlueprintCodec {
           when (v) {
             is Boolean -> WidgetStateValue.BoolVal(v)
             is Number -> WidgetStateValue.NumVal(v.toDouble())
-            else -> WidgetStateValue.StrVal(v?.toString().orEmpty())
+            null -> WidgetStateValue.StrVal("")
+            else -> WidgetStateValue.StrVal(v.toString())
           }
         WidgetAction.SetState(key = obj.optString("key", "status"), value = stateVal)
       }
@@ -508,7 +514,9 @@ object WidgetBlueprintCodec {
       "reset", "resetall", "resetallstate" -> WidgetAction.ResetAllState
       "refresh", "refreshapi", "fetch" -> WidgetAction.RefreshApi
       "openurl", "open_url", "url" ->
-        WidgetAction.OpenUrl(url = obj.optString("url", "https://example.com"))
+        WidgetAction.OpenUrl(
+          url = WidgetOpenUrlPolicy.sanitize(obj.optString("url", WidgetOpenUrlPolicy.FALLBACK_URL))
+        )
       else -> WidgetAction.OpenStudio
     }
   }

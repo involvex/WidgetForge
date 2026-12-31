@@ -53,31 +53,10 @@ class WidgetSyncWorker(
   }
 
   companion object {
-    private const val UNIQUE_SYNC_WORK = "widgetforge_periodic_api_sync"
     private const val KEY_APP_WIDGET_ID = "app_widget_id"
     private const val KEY_SLOT_CLASS = "slot_class"
 
     private fun workNameForWidget(appWidgetId: Int): String = "widgetforge_sync_$appWidgetId"
-
-    fun schedulePeriodic(context: Context, intervalMinutes: Long = 30L) {
-      val clampedMinutes =
-        intervalMinutes.coerceIn(
-          PollingIntervalHelper.MIN_PERIODIC_MINUTES.toLong(),
-          PollingIntervalHelper.MAX_PERIODIC_MINUTES.toLong(),
-        )
-      val constraints =
-        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-      val request =
-        PeriodicWorkRequestBuilder<WidgetSyncWorker>(clampedMinutes, TimeUnit.MINUTES)
-          .setConstraints(constraints)
-          .build()
-      WorkManager.getInstance(context)
-        .enqueueUniquePeriodicWork(
-          UNIQUE_SYNC_WORK,
-          ExistingPeriodicWorkPolicy.KEEP,
-          request,
-        )
-    }
 
     fun schedulePeriodicForWidget(
       context: Context,

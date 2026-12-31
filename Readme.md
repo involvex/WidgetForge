@@ -10,7 +10,7 @@
 | **UI** | Jetpack Compose + Material 3 |
 | **Widgets** | Glance (home-screen app widgets) |
 | **Package ID** | `dev.involvex.widgetforge` |
-| **Version** | 1.0.1 (versionCode 2) |
+| **Version** | 1.1.0 (versionCode 3) |
 
 ## What it does
 
@@ -22,6 +22,7 @@ WidgetForge lets you create home-screen app widgets that:
 - **Store data locally** — Room database (KSP codegen) and DataStore Preferences.
 - **Call APIs** — OkHttp for networking, Moshi for JSON.
 - **Use a modern Compose UI** — Material 3 theming, dark mode by default.
+- **Inspect and reuse widgets** — Library import/export/duplicate, Studio simulation with local telemetry, and Glance Kotlin code export.
 
 ## Features
 
@@ -37,7 +38,9 @@ WidgetForge lets you create home-screen app widgets that:
 
 ## Screenshots
 
-Screenshots live under `public/assets/aistudio/`. Add them here as you capture them.
+![WidgetForge AI Providers screen](public/assets/aistudio/image_96463fe0.png)
+
+The AI Providers screen shows built-in Gemini (no API key) plus OpenAI, Anthropic, Gemini BYOK, and custom OpenAI-compatible endpoints.
 
 ## Tech stack
 
@@ -120,6 +123,7 @@ Copy-Item .env.example .env
 - **Never commit .env.** It is gitignored. Copy .env.example to .env and fill in values.
 - Custom AI provider keys (OpenAI, Anthropic, custom endpoints) are entered by the user in-app — do not hardcode them.
 - Built-in Gemini uses Firebase AI Logic with App Check attestation, so no API key is required for the default provider.
+- Android cloud backup keeps widget blueprints and the Room database, and excludes the DataStore file `datastore/ai_providers_prefs.preferences_pb` that holds provider API keys.
 - Release signing uses env vars: KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD. The default keystore path falls back to my-upload-key.jks in the project root.
 - googleServices.missing.passthrough=true allows builds without google-services.json (warns instead of failing).
 
@@ -160,4 +164,4 @@ Follow this package structure when adding new features. Prefer Compose + Materia
 
 ## License
 
-Add a license file (e.g., LICENSE) and update this section when the project is ready to publish.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

@@ -42,9 +42,10 @@ object WidgetPinHelper {
     val repo = WidgetRepository.getInstance(context)
     val blueprintToPin = blueprint.copy(initialState = currentState)
     repo.saveBlueprint(blueprintToPin)
-    ProviderPreferences(context).setPendingPinBlueprintId(blueprintToPin.id)
+    val prefs = ProviderPreferences(context)
 
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      prefs.setPendingPinBlueprintId(null)
       return PinWidgetOutcome.UnsupportedLauncher(
         "Direct pinning requires Android 8.0+. Add WidgetForge from your home screen widget drawer."
       )
@@ -52,6 +53,7 @@ object WidgetPinHelper {
 
     val appWidgetManager = AppWidgetManager.getInstance(context)
     if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+      prefs.setPendingPinBlueprintId(null)
       return PinWidgetOutcome.UnsupportedLauncher(
         "Your current launcher doesn't support in-app pinning. Long-press your home screen → Widgets → WidgetForge."
       )
@@ -115,8 +117,10 @@ object WidgetPinHelper {
       )
 
     return if (sent) {
+      prefs.setPendingPinBlueprintId(blueprintToPin.id)
       PinWidgetOutcome.PromptLaunched
     } else {
+      prefs.setPendingPinBlueprintId(null)
       PinWidgetOutcome.UnsupportedLauncher(
         "Pin request was declined by the launcher. Add WidgetForge via your home screen widget picker."
       )

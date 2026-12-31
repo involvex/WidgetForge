@@ -191,11 +191,14 @@ object GlanceKotlinCodeGenerator {
     sb.appendLine("  )")
     sb.appendLine()
     sb.appendLine("  override suspend fun provideGlance(context: Context, id: GlanceId) {")
-    if (hasDataSource) {
-      val ds = blueprint.dataSource!!
-      sb.appendLine("    // Live API Source: ${ds.url} (refresh every ${ds.refreshIntervalMinutes}m)")
-      if (ds.jsonBindings.isNotEmpty()) {
-        val bindingsSummary = ds.jsonBindings.entries.joinToString(", ") { "${it.key} -> ${it.value}" }
+    val dataSource = blueprint.dataSource
+    if (dataSource != null) {
+      sb.appendLine(
+        "    // Live API Source: ${dataSource.url} (refresh every ${dataSource.refreshIntervalMinutes}m)"
+      )
+      if (dataSource.jsonBindings.isNotEmpty()) {
+        val bindingsSummary =
+          dataSource.jsonBindings.entries.joinToString(", ") { "${it.key} -> ${it.value}" }
         sb.appendLine("    // JSON Bindings: $bindingsSummary")
       }
     }
@@ -560,7 +563,11 @@ object GlanceKotlinCodeGenerator {
     val hasUrlAction = usedActions.any { it is WidgetAction.OpenUrl }
     if (hasUrlAction) {
       sb.appendLine("    if (actionType == \"open_url\" && targetKey.isNotBlank()) {")
-      sb.appendLine("      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetKey)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))")
+      sb.appendLine("      val uri = Uri.parse(targetKey)")
+      sb.appendLine("      val scheme = uri.scheme?.lowercase()")
+      sb.appendLine("      if (scheme == \"http\" || scheme == \"https\") {")
+      sb.appendLine("        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))")
+      sb.appendLine("      }")
       sb.appendLine("      return")
       sb.appendLine("    }")
       sb.appendLine()

@@ -125,6 +125,18 @@ class WidgetRepository(
   suspend fun deleteBlueprint(id: String) =
     withContext(Dispatchers.IO) { dao.deleteBlueprintById(id) }
 
+  /**
+   * Deletes pinned instance rows for [id], then the blueprint. Returns the pinned
+   * rows that were removed so callers can cancel work and refresh Glance views.
+   */
+  suspend fun deleteBlueprintAndPinnedInstances(id: String): List<PinnedWidgetInstanceEntity> =
+    withContext(Dispatchers.IO) {
+      val pinned = dao.getPinnedInstancesForBlueprint(id)
+      pinned.forEach { dao.deletePinnedInstance(it.appWidgetId) }
+      dao.deleteBlueprintById(id)
+      pinned
+    }
+
   suspend fun bindPinnedInstance(
     appWidgetId: Int,
     blueprint: WidgetBlueprint,

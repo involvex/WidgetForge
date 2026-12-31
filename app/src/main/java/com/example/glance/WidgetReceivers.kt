@@ -35,8 +35,14 @@ abstract class BaseForgeWidgetReceiver : GlanceAppWidgetReceiver() {
   override fun onDeleted(context: Context, appWidgetIds: IntArray) {
     super.onDeleted(context, appWidgetIds)
     appWidgetIds.forEach { WidgetSyncWorker.cancelForWidget(context, it) }
+    val pendingResult = goAsync()
+    val appContext = context.applicationContext
     CoroutineScope(Dispatchers.IO).launch {
-      WidgetRepository.getInstance(context).removePinnedInstances(appWidgetIds)
+      try {
+        WidgetRepository.getInstance(appContext).removePinnedInstances(appWidgetIds)
+      } finally {
+        pendingResult.finish()
+      }
     }
   }
 }

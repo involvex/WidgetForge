@@ -1,6 +1,6 @@
 # WidgetForge Roadmap
 
-> Grounded in the repository on 2026-12-31 (v1.0.1, versionCode 2). Every item below was checked against the current source before it was added; file paths point at where the work lands.
+> Grounded in the repository on 2026-12-31. v1.1.0 (versionCode 3) ships the reliability batch below. Every remaining item was checked against the current source before it was added; file paths point at where the work lands.
 
 ## How to read this roadmap
 
@@ -47,68 +47,82 @@ Gaps found during analysis (each becomes an item below):
 
 ---
 
-## v1.1.0 — Reliability fixes (ship first, all small)
+## Done
+
+Shipped in v1.1.0:
+
+- **WF-01** — Delete a widget blueprint without orphaning home-screen widgets
+- **WF-02** — Finish cleanup in `onDeleted` reliably
+- **WF-03** — Clear the pending pin id when pinning cannot start
+- **WF-04** — Keep provider API keys out of cloud backup
+- **WF-05** — Validate `OpenUrl` schemes
+- **WF-06** — Refresh pinned widgets after API URL / polling changes
+- **WF-07** — Remove the dead global periodic sync path
+- **WF-23** — Compile-warning cleanup
+- **WF-08** — LICENSE (MIT) + README sync
+
+## v1.1.0 — Reliability fixes (shipped)
 
 ### WF-01 — Delete a widget blueprint without orphaning home-screen widgets
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** A deleted blueprint makes `getPinnedRuntime` return `null`, so placed widgets silently fall back to "Unconfigured" content, and their WorkManager jobs keep firing.
 - **Scope:** `WidgetForgeViewModel.deleteBlueprint`, `WidgetRepository.deleteBlueprint`, `WidgetSyncWorker.cancelForWidget`. For each pinned instance of the blueprint: cancel its work, delete the instance row, and refresh its Glance view to the unconfigured state before/after removing the blueprint. Update the Library delete dialog copy when pinned instances exist.
 - **Done when:** deleting a pinned blueprint removes its rows, cancels its unique work names, and placed widgets show the configured "Tap to create or pick a widget" tile; a Robolectric/Room test covers the cascade.
 - **Verified doable:** DAO already exposes `getPinnedInstancesForBlueprint` and `deletePinnedInstance`; `WidgetSyncWorker.cancelForWidget` already exists.
 
 ### WF-02 — Finish cleanup in `onDeleted` reliably
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `BaseForgeWidgetReceiver.onDeleted` calls `CoroutineScope(Dispatchers.IO).launch` without `goAsync()`; the process may be torn down before the DB delete runs.
 - **Scope:** `glance/WidgetReceivers.kt`: cancel work synchronously, wrap the DB delete in `goAsync()` with `try/finally finish()`, and keep `super.onDeleted` ordering sensible.
 - **Done when:** the receiver completes its DB work through `pendingResult`; existing tests still pass.
 - **Verified doable:** same `goAsync()` pattern already used in `WidgetPinnedReceiver.onReceive`.
 
 ### WF-03 — Clear the pending pin id when pinning cannot start
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `pinWidgetToHomeScreen` writes `pending_pin_blueprint_id` before the Android 8 / launcher-support checks. A later pin from the launcher picker can consume a stale id and bind the wrong widget.
 - **Scope:** `glance/WidgetPinHelper.kt`: only set the pending id once the launcher prompt is actually sent, and clear it on `UnsupportedLauncher` / `sent == false`; add assertions to `TemplatePlacementTest`.
 - **Done when:** failed pin leaves no pending id, successful pin still resolves through callback extra → pending id.
 - **Verified doable:** `ProviderPreferences.setPendingPinBlueprintId(null)` already exists and is tested.
 
 ### WF-04 — Keep provider API keys out of cloud backup
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `allowBackup="true"` with default rules backs up the DataStore file containing every API key. Keys are entered in-app and should not leave the device via Google backup.
 - **Scope:** `res/xml/data_extraction_rules.xml` and `res/xml/backup_rules.xml`: exclude `datastore/ai_providers_prefs.preferences_pb` (DataStore files live in `files/datastore/`), keep widget DB + blueprints backed up; add a short note in README's secrets section.
 - **Done when:** both XML files declare the exclusion and a lint/build passes; README explains what is and is not backed up.
 - **Verified doable:** DataStore name is `"ai_providers_prefs"` in `data/ProviderPreferences.kt`; rules files exist and are wired in the manifest.
 
 ### WF-05 — Validate `OpenUrl` schemes
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** Imported or AI-generated blueprints can carry arbitrary URLs; the widget and generated Kotlin call `startActivity(ACTION_VIEW, Uri.parse(...))` with no scheme check.
 - **Scope:** allow only `http` / `https` at execution in `ForgeGlanceWidget.WidgetActionCallback` and in the generated callback in `GlanceKotlinCodeGenerator`; reject/normalize unsupported schemes when parsing `OpenUrl` in `WidgetBlueprintCodec` (fall back to a safe URL or drop the action).
 - **Done when:** a unit test proves `intent:` / `file:` / `javascript:` are refused while `https://` passes.
 - **Verified doable:** `WidgetBlueprintCodec.parseAction` (around line 510) is the single parse point; both renderers are in-repo.
 
 ### WF-06 — Refresh pinned widgets after API URL / polling changes
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `updateBlueprintMetadata` saves a new URL and reschedules work but never fetches once; the user sees data from the old endpoint until the next period.
 - **Scope:** `WidgetForgeViewModel.updateBlueprintMetadata` and `quickUpdateBlueprint`: after saving, reschedule polling (if interval changed) and trigger one immediate refresh for pinned instances, then update their Glance views (reuse `refreshAllPinnedApis` / `syncPinnedWidgetsForBlueprint`). Consider factoring a shared helper with `updatePollingInterval`.
 - **Done when:** editing the URL triggers a fetch and widget update without waiting for WorkManager; interval edits still reschedule only.
 - **Verified doable:** `WidgetSyncWorker.rescheduleForBlueprint`, `WidgetRepository.refreshAllPinnedApis`, and `syncPinnedWidgetsForBlueprint` already exist.
 
 ### WF-07 — Remove the dead global periodic sync path
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `WidgetSyncWorker.schedulePeriodic` and `UNIQUE_SYNC_WORK` have no callers since per-widget sync landed; leaving them invites accidental double-scheduling.
 - **Scope:** delete the method and constant from `glance/WidgetSyncWorker.kt`; check no references remain; note in CHANGELOG under "Removed".
 - **Done when:** `rg schedulePeriodic` returns only `schedulePeriodicForWidget`, tests and assemble pass.
 - **Verified doable:** reference search shows only the definition.
 
 ### WF-23 — Compile-warning cleanup (can ship in v1.1.0)
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** The current build prints warnings: deprecated `Icons.Rounded.AddToHomeScreen` in `PrebuiltTemplateCard`, `QuickEditWidgetSheet`, `LibraryScreen`, `StudioScreen`; a non-exhaustive `when` over `Any?` in `WidgetBlueprintCodec.kt:486`; and an unnecessary `!!` on a non-null `WidgetDataSource` in `AiWidgetGenerator`. Warnings hide real regressions.
 - **Scope:** switch to `Icons.AutoMirrored.Rounded.AddToHomeScreen`, add the missing branch (and verify parsed actions are unchanged), remove the `!!`; re-run compileDebugKotlin until warning-free.
 - **Done when:** `compileDebugKotlin` (and unit-test compile) print no warnings from `app/src/main`.
 - **Verified doable:** warnings are listed verbatim in the build output from this analysis.
 
 ### WF-08 — LICENSE + README sync
-- **Status:** Needs decision (pick license, e.g. MIT) · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** README explicitly says to add a license before publishing; the Screenshots section is a placeholder while `public/assets/aistudio/image_96463fe0.png` exists.
-- **Scope:** add `LICENSE`, embed the existing screenshot and add real feature notes (Templates, telemetry, Glance export, import/export), update CI/workflow table once WF-18 lands.
+- **Scope:** add `LICENSE` (MIT), embed the existing screenshot and add real feature notes (Templates, telemetry, Glance export, import/export), update CI/workflow table once WF-18 lands.
 - **Done when:** license chosen by maintainer, README links resolve, version mentions match `app/build.gradle.kts`.
 
 ---
@@ -241,7 +255,7 @@ Gaps found during analysis (each becomes an item below):
 
 ## Suggested execution order
 
-1. **WF-01 → WF-02 → WF-03 → WF-04 → WF-05 → WF-06 → WF-07 → WF-23 → WF-08** as the v1.1.0 reliability release.
+1. **v1.1.0 shipped:** WF-01 → WF-02 → WF-03 → WF-04 → WF-05 → WF-06 → WF-07 → WF-23 → WF-08.
 2. **WF-09 → WF-21** foundations (schema export, tests) before touching schema or packages.
 3. **WF-10 → WF-11 → WF-12 → WF-13 → WF-14 → WF-15** for v1.2.0.
 4. **WF-16 → WF-17 → WF-18 → WF-22 → WF-19 → WF-20** for v1.3.0, running WF-19/WF-20 last with full CI gates.
