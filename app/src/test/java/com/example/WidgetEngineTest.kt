@@ -402,4 +402,47 @@ class WidgetEngineTest {
     val customized = savedCopy.copy(title = "My Notes")
     assertFalse(PrebuiltTemplateCatalog.matchesSavedCopy(customized, template))
   }
+
+  @Test
+  fun detectsTimePlaceholdersInNestedNodes() {
+    val clock =
+      WidgetBlueprint(
+        id = "clock",
+        title = "Clock",
+        description = "time",
+        prompt = "clock",
+        sizePreset = WidgetSizePreset.COMPACT_2X2,
+        theme = WidgetTheme(),
+        initialState = emptyMap(),
+        root =
+          WidgetNode.ColumnNode(
+            children =
+              listOf(
+                WidgetNode.RowNode(
+                  children =
+                    listOf(
+                      WidgetNode.TextNode(text = "Updated {{ last_updated }}"),
+                      WidgetNode.BadgeNode(text = "{{date_today}}"),
+                    )
+                ),
+                WidgetNode.TextNode(text = "{{time_now}}"),
+              )
+          ),
+      )
+    val staticWidget =
+      clock.copy(
+        id = "static",
+        root = WidgetNode.TextNode(text = "Hello {{state.name}}"),
+      )
+
+    assertTrue(WidgetEngine.usesTimePlaceholders(clock))
+    assertFalse(WidgetEngine.usesTimePlaceholders(staticWidget))
+    assertTrue(
+      WidgetEngine.usesTimePlaceholders(
+        PrebuiltTemplateCatalog.ALL_TEMPLATES
+          .first { it.id == "prebuilt_cyber_status" }
+          .createBlueprint()
+      )
+    )
+  }
 }

@@ -15,6 +15,8 @@ import com.example.data.PinnedApiRefreshResult
 import com.example.data.WidgetRepository
 import com.example.data.local.PinnedWidgetInstanceEntity
 import com.example.model.PollingIntervalHelper
+import com.example.model.WidgetBlueprint
+import com.example.model.WidgetEngine
 import java.util.concurrent.TimeUnit
 
 class WidgetSyncWorker(
@@ -30,12 +32,18 @@ class WidgetSyncWorker(
 
     if (targetWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
       repo.getPinnedRuntime(targetWidgetId) ?: return Result.success()
+      val slotClass =
+        inputData.getString(KEY_SLOT_CLASS) ?: WideWidgetReceiver::class.java.name
+      if (inputData.getBoolean(KEY_UPDATE_ONLY, false)) {
+        runCatching {
+          val glanceId = manager.getGlanceIdBy(targetWidgetId)
+          ForgeGlanceWidget(slotClass = slotClass).update(applicationContext, glanceId)
+        }
+        return Result.success()
+      }
       val refresh = repo.refreshPinnedWidgetApiDetailed(targetWidgetId)
       runCatching {
         val glanceId = manager.getGlanceIdBy(targetWidgetId)
-        val slotClass =
-          inputData.getString(KEY_SLOT_CLASS)
-            ?: WideWidgetReceiver::class.java.name
         ForgeGlanceWidget(slotClass = slotClass).update(applicationContext, glanceId)
       }
       return workerResultForRefresh(refresh)
@@ -54,8 +62,12 @@ class WidgetSyncWorker(
   companion object {
     private const val KEY_APP_WIDGET_ID = "app_widget_id"
     private const val KEY_SLOT_CLASS = "slot_class"
+    private const val KEY_UPDATE_ONLY = "update_only"
+    const val TIME_REFRESH_MINUTES = 15L
 
-    private fun workNameForWidget(appWidgetId: Int): String = "widgetforge_sync_$appWidgetId"
+    fun workNameForWidget(appWidgetId: Int): String = "widgetforge_sync_$appWidgetId"
+
+    fun timeWorkNameForWidget(appWidgetId: Int): String = "widgetforge_time_$appWidgetId"
 
     fun schedulePeriodicForWidget(
       context: Context,
@@ -96,14 +108,67 @@ class WidgetSyncWorker(
     fun workerResultForRefresh(refresh: PinnedApiRefreshResult): Result =
       if (refresh.transientFailure) Result.retry() else Result.success()
 
+    fun scheduleTimeRefreshForWidget(
+      context: Context,
+      appWidgetId: Int,
+      slotClass: String = WideWidgetReceiver::class.java.name,
+      usesTimePlaceholders: Boolean,
+    ) {
+      val workManager = WorkManager.getInstance(context)
+      val uniqueName = timeWorkNameForWidget(appWidgetId)
+      if (!usesTimePlaceholders) {
+        workManager.cancelUniqueWork(uniqueName)
+        return
+      }
+      val request =
+        PeriodicWorkRequestBuilder<WidgetSyncWorker>(TIME_REFRESH_MINUTES, TimeUnit.MINUTES)
+          .setInputData(
+            workDataOf(
+              KEY_APP_WIDGET_ID to appWidgetId,
+              KEY_SLOT_CLASS to slotClass,
+              KEY_UPDATE_ONLY to true,
+            )
+          )
+          .build()
+      workManager.enqueueUniquePeriodicWork(
+        uniqueName,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request,
+      )
+    }
+
+    fun schedulePinnedWidgetWork(
+      context: Context,
+      appWidgetId: Int,
+      blueprint: WidgetBlueprint,
+      slotClass: String,
+    ) {
+      val interval = blueprint.dataSource?.refreshIntervalMinutes ?: 0
+      schedulePeriodicForWidget(
+        context = context,
+        appWidgetId = appWidgetId,
+        intervalMinutes = interval,
+        slotClass = slotClass,
+      )
+      scheduleTimeRefreshForWidget(
+        context = context,
+        appWidgetId = appWidgetId,
+        slotClass = slotClass,
+        usesTimePlaceholders = WidgetEngine.usesTimePlaceholders(blueprint),
+      )
+    }
+
     fun cancelForWidget(context: Context, appWidgetId: Int) {
-      WorkManager.getInstance(context).cancelUniqueWork(workNameForWidget(appWidgetId))
+      val workManager = WorkManager.getInstance(context)
+      workManager.cancelUniqueWork(workNameForWidget(appWidgetId))
+      workManager.cancelUniqueWork(timeWorkNameForWidget(appWidgetId))
     }
 
     fun rescheduleForBlueprint(
       context: Context,
       pinnedInstances: List<PinnedWidgetInstanceEntity>,
       intervalMinutes: Int,
+      usesTimePlaceholders: Boolean = false,
     ) {
       pinnedInstances.forEach { instance ->
         schedulePeriodicForWidget(
@@ -111,6 +176,12 @@ class WidgetSyncWorker(
           appWidgetId = instance.appWidgetId,
           intervalMinutes = intervalMinutes,
           slotClass = instance.slotClass,
+        )
+        scheduleTimeRefreshForWidget(
+          context = context,
+          appWidgetId = instance.appWidgetId,
+          slotClass = instance.slotClass,
+          usesTimePlaceholders = usesTimePlaceholders,
         )
       }
     }

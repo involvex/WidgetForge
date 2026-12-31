@@ -123,14 +123,12 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
     )
     val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(appWidgetId)
     ForgeGlanceWidget(slotClass = slotClass).update(this, glanceId)
-    if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
-      WidgetSyncWorker.schedulePeriodicForWidget(
-        context = this,
-        appWidgetId = appWidgetId,
-        intervalMinutes = blueprint.dataSource.refreshIntervalMinutes,
-        slotClass = slotClass,
-      )
-    }
+    WidgetSyncWorker.schedulePinnedWidgetWork(
+      context = this,
+      appWidgetId = appWidgetId,
+      blueprint = blueprint,
+      slotClass = slotClass,
+    )
     val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
     setResult(RESULT_OK, resultValue)
     finish()

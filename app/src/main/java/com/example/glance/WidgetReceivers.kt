@@ -107,14 +107,12 @@ class WidgetPinnedReceiver : BroadcastReceiver() {
             )
             val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
             ForgeGlanceWidget(slotClass = slotClass).update(context, glanceId)
-            if (blueprint.dataSource != null) {
-              WidgetSyncWorker.schedulePeriodicForWidget(
-                context = context,
-                appWidgetId = appWidgetId,
-                intervalMinutes = blueprint.dataSource.refreshIntervalMinutes,
-                slotClass = slotClass,
-              )
-            }
+            WidgetSyncWorker.schedulePinnedWidgetWork(
+              context = context,
+              appWidgetId = appWidgetId,
+              blueprint = blueprint,
+              slotClass = slotClass,
+            )
           }
         }
       } finally {
