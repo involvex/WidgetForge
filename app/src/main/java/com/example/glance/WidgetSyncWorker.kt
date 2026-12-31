@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.example.data.PinnedApiRefreshResult
 import com.example.data.WidgetRepository
 import com.example.data.local.PinnedWidgetInstanceEntity
 import com.example.model.PollingIntervalHelper
@@ -28,8 +29,8 @@ class WidgetSyncWorker(
       inputData.getInt(KEY_APP_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
 
     if (targetWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-      val instance = repo.getPinnedRuntime(targetWidgetId) ?: return Result.success()
-      repo.refreshPinnedWidgetApi(targetWidgetId)
+      repo.getPinnedRuntime(targetWidgetId) ?: return Result.success()
+      val refresh = repo.refreshPinnedWidgetApiDetailed(targetWidgetId)
       runCatching {
         val glanceId = manager.getGlanceIdBy(targetWidgetId)
         val slotClass =
@@ -37,7 +38,7 @@ class WidgetSyncWorker(
             ?: WideWidgetReceiver::class.java.name
         ForgeGlanceWidget(slotClass = slotClass).update(applicationContext, glanceId)
       }
-      return if (instance.blueprint.dataSource != null) Result.success() else Result.success()
+      return workerResultForRefresh(refresh)
     }
 
     repo.refreshAllPinnedApis()
@@ -91,6 +92,9 @@ class WidgetSyncWorker(
         request,
       )
     }
+
+    fun workerResultForRefresh(refresh: PinnedApiRefreshResult): Result =
+      if (refresh.transientFailure) Result.retry() else Result.success()
 
     fun cancelForWidget(context: Context, appWidgetId: Int) {
       WorkManager.getInstance(context).cancelUniqueWork(workNameForWidget(appWidgetId))

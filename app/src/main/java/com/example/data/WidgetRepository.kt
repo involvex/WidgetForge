@@ -30,6 +30,11 @@ data class PinnedWidgetRuntime(
   val lastSyncError: String? = null,
 )
 
+data class PinnedApiRefreshResult(
+  val updated: Boolean,
+  val transientFailure: Boolean,
+)
+
 class WidgetRepository(
   private val dao: WidgetDao,
   private val apiFetcher: WidgetApiFetcher = WidgetApiFetcher(),
@@ -201,10 +206,16 @@ class WidgetRepository(
     }
 
   suspend fun refreshPinnedWidgetApi(appWidgetId: Int): Boolean =
+    refreshPinnedWidgetApiDetailed(appWidgetId).updated
+
+  suspend fun refreshPinnedWidgetApiDetailed(appWidgetId: Int): PinnedApiRefreshResult =
     withContext(Dispatchers.IO) {
-      val instance = dao.getPinnedInstance(appWidgetId) ?: return@withContext false
-      val blueprint = getBlueprint(instance.blueprintId) ?: return@withContext false
-      val ds = blueprint.dataSource ?: return@withContext false
+      val instance = dao.getPinnedInstance(appWidgetId)
+        ?: return@withContext PinnedApiRefreshResult(updated = false, transientFailure = false)
+      val blueprint = getBlueprint(instance.blueprintId)
+        ?: return@withContext PinnedApiRefreshResult(updated = false, transientFailure = false)
+      val ds = blueprint.dataSource
+        ?: return@withContext PinnedApiRefreshResult(updated = false, transientFailure = false)
       val outcome = apiFetcher.fetchDataTimed(ds)
       val host = extractHost(ds.url)
       val attemptedAt = System.currentTimeMillis()
@@ -228,7 +239,7 @@ class WidgetRepository(
               success = true,
             )
           )
-          true
+          PinnedApiRefreshResult(updated = true, transientFailure = false)
         },
         onFailure = { err ->
           dao.upsertPinnedInstance(
@@ -248,7 +259,7 @@ class WidgetRepository(
               errorMessage = err.localizedMessage ?: "Network error",
             )
           )
-          false
+          PinnedApiRefreshResult(updated = false, transientFailure = outcome.isTransientFailure)
         },
       )
     }
