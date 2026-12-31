@@ -8,6 +8,10 @@ import com.example.glance.LargeWidgetReceiver
 import com.example.glance.PinWidgetOutcome
 import com.example.glance.WideWidgetReceiver
 import com.example.glance.WidgetPinHelper
+import com.example.glance.isBlueprintCompatibleWithSlot
+import com.example.glance.pickerSizeLabel
+import com.example.glance.resolvePickerSlotClass
+import com.example.glance.slotClassForProvider
 import com.example.glance.slotClassForSize
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetCategory
@@ -58,6 +62,35 @@ class TemplatePlacementTest {
     assertEquals(
       LargeWidgetReceiver::class.java.name,
       slotClassForSize(WidgetSizePreset.LARGE_4X4),
+    )
+  }
+
+  @Test
+  fun pickerSlotClassPrefersProviderOverBlueprintSize() {
+    assertEquals(
+      CompactWidgetReceiver::class.java.name,
+      slotClassForProvider(CompactWidgetReceiver::class.java.name),
+    )
+    assertEquals(
+      CompactWidgetReceiver::class.java.name,
+      resolvePickerSlotClass(
+        CompactWidgetReceiver::class.java.name,
+        WidgetSizePreset.LARGE_4X4,
+      ),
+    )
+    assertEquals(
+      LargeWidgetReceiver::class.java.name,
+      resolvePickerSlotClass(null, WidgetSizePreset.LARGE_4X4),
+    )
+    assertTrue(
+      isBlueprintCompatibleWithSlot(
+        WidgetSizePreset.COMPACT_2X2,
+        CompactWidgetReceiver::class.java.name,
+      )
+    )
+    assertEquals(
+      "4×4 · other slot",
+      pickerSizeLabel(WidgetSizePreset.LARGE_4X4, CompactWidgetReceiver::class.java.name),
     )
   }
 

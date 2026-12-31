@@ -69,6 +69,24 @@ fun slotClassForSize(size: WidgetSizePreset): String =
     WidgetSizePreset.LARGE_4X4 -> LargeWidgetReceiver::class.java.name
   }
 
+fun slotClassForProvider(providerClassName: String?): String? =
+  when (providerClassName) {
+    CompactWidgetReceiver::class.java.name -> CompactWidgetReceiver::class.java.name
+    WideWidgetReceiver::class.java.name -> WideWidgetReceiver::class.java.name
+    LargeWidgetReceiver::class.java.name -> LargeWidgetReceiver::class.java.name
+    else -> null
+  }
+
+fun resolvePickerSlotClass(
+  providerClassName: String?,
+  fallbackSize: WidgetSizePreset,
+): String = slotClassForProvider(providerClassName) ?: slotClassForSize(fallbackSize)
+
+fun isBlueprintCompatibleWithSlot(
+  size: WidgetSizePreset,
+  slotClass: String,
+): Boolean = slotClassForSize(size) == slotClass
+
 class WidgetPinnedReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val appWidgetId =

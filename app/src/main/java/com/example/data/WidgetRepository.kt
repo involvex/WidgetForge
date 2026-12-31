@@ -166,6 +166,28 @@ class WidgetRepository(
       )
     }
 
+  suspend fun reconfigurePinnedInstance(
+    appWidgetId: Int,
+    blueprint: WidgetBlueprint,
+    slotClass: String,
+    initialApiData: Map<String, String> = emptyMap(),
+  ) =
+    withContext(Dispatchers.IO) {
+      val existing = dao.getPinnedInstance(appWidgetId)
+      if (existing != null && existing.blueprintId == blueprint.id) {
+        saveBlueprint(blueprint)
+        dao.upsertPinnedInstance(existing.copy(slotClass = slotClass))
+      } else {
+        bindPinnedInstance(
+          appWidgetId = appWidgetId,
+          blueprint = blueprint,
+          slotClass = slotClass,
+          initialRuntimeState = blueprint.initialState,
+          initialApiData = initialApiData,
+        )
+      }
+    }
+
   suspend fun getPinnedRuntime(appWidgetId: Int): PinnedWidgetRuntime? =
     withContext(Dispatchers.IO) {
       val instance = dao.getPinnedInstance(appWidgetId) ?: return@withContext null
