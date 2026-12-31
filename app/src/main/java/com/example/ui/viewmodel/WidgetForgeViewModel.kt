@@ -33,6 +33,7 @@ import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetCategory
 import com.example.model.WidgetEngine
+import com.example.model.WidgetOpenUrlPolicy
 import com.example.model.WidgetSizePreset
 import com.example.model.WidgetStateValue
 import com.example.model.WidgetThemePreset
@@ -221,6 +222,34 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       repository.saveBlueprint(updated)
       syncPinnedWidgetsForBlueprint(updated.id)
     }
+  }
+
+  private suspend fun applyPinnedDataSourceChanges(
+    previous: WidgetBlueprint?,
+    updated: WidgetBlueprint,
+  ) {
+    val pinned = repository.getPinnedInstancesForBlueprint(updated.id)
+    if (pinned.isEmpty()) return
+
+    val previousInterval = previous?.dataSource?.refreshIntervalMinutes
+    val updatedInterval = updated.dataSource?.refreshIntervalMinutes
+    if (updatedInterval != previousInterval) {
+      WidgetSyncWorker.rescheduleForBlueprint(
+        getApplication(),
+        pinned,
+        updatedInterval ?: 0,
+      )
+    }
+
+    val previousUrl = previous?.dataSource?.url
+    val updatedUrl = updated.dataSource?.url
+    if (updatedUrl != null && updatedUrl != previousUrl) {
+      for (instance in pinned) {
+        repository.refreshPinnedWidgetApi(instance.appWidgetId)
+      }
+    }
+
+    syncPinnedWidgetsForBlueprint(updated.id)
   }
 
   private suspend fun syncPinnedWidgetsForBlueprint(blueprintId: String) {
@@ -579,13 +608,17 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         _studioState.update {
           it.copy(simulationLog = appendLog(it.simulationLog, "OpenUrl → ${action.url}"))
         }
-        runCatching {
-          val intent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
-              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-          getApplication<Application>().startActivity(intent)
-        }.onFailure { showSnackbar("Could not open link: ${action.url}") }
+        if (!WidgetOpenUrlPolicy.isAllowed(action.url)) {
+          showSnackbar("Only http and https links can be opened")
+        } else {
+          runCatching {
+            val intent =
+              Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+            getApplication<Application>().startActivity(intent)
+          }.onFailure { showSnackbar("Could not open link: ${action.url}") }
+        }
       }
       WidgetAction.OpenStudio -> {
         _studioState.update {
@@ -748,14 +781,7 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
       )
     viewModelScope.launch {
       repository.saveBlueprint(updated)
-      if (updatedDataSource != null) {
-        val pinned = repository.getPinnedInstancesForBlueprint(updated.id)
-        WidgetSyncWorker.rescheduleForBlueprint(
-          getApplication(),
-          pinned,
-          updatedDataSource.refreshIntervalMinutes,
-        )
-      }
+      applyPinnedDataSourceChanges(previous = current, updated = updated)
     }
     _studioState.update {
       it.copy(
@@ -809,8 +835,9 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         updatedAt = System.currentTimeMillis(),
       )
     viewModelScope.launch {
+      val previous = repository.getBlueprint(normalized.id)
       repository.saveBlueprint(normalized)
-      syncPinnedWidgetsForBlueprint(normalized.id)
+      applyPinnedDataSourceChanges(previous = previous, updated = normalized)
       if (_studioState.value.activeBlueprint?.id == normalized.id) {
         _studioState.update { state ->
           state.copy(
@@ -845,7 +872,19 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
 
   fun deleteBlueprint(blueprint: WidgetBlueprint) {
     viewModelScope.launch {
-      repository.deleteBlueprint(blueprint.id)
+      val pinned = repository.getPinnedInstancesForBlueprint(blueprint.id)
+      val app = getApplication<Application>()
+      pinned.forEach { instance ->
+        WidgetSyncWorker.cancelForWidget(app, instance.appWidgetId)
+      }
+      repository.deleteBlueprintAndPinnedInstances(blueprint.id)
+      val manager = GlanceAppWidgetManager(app)
+      for (instance in pinned) {
+        runCatching {
+          val glanceId = manager.getGlanceIdBy(instance.appWidgetId)
+          ForgeGlanceWidget(slotClass = instance.slotClass).update(app, glanceId)
+        }
+      }
       if (_studioState.value.activeBlueprint?.id == blueprint.id) {
         clearActiveWidget()
       }

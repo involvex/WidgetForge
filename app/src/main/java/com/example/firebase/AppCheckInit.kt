@@ -101,6 +101,8 @@ private fun buildFirebaseOptionsFromResources(context: Context): FirebaseOptions
       readString("google_storage_bucket")?.let(::setStorageBucket)
       readString("firebase_database_url")?.let(::setDatabaseUrl)
       readString("ga_trackingId")?.let(::setGaTrackingId)
+      // Firebase still exposes recaptcha site key only through this deprecated builder method.
+      @Suppress("DEPRECATION")
       readString(RECAPTCHA_SITE_KEY_RES)?.let(::setRecaptchaSiteKey)
     }
     .build()

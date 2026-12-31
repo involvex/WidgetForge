@@ -56,6 +56,7 @@ import com.example.model.WidgetAction
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetEngine
 import com.example.model.WidgetNode
+import com.example.model.WidgetOpenUrlPolicy
 import com.example.model.WidgetStateValue
 import kotlin.math.roundToInt
 
@@ -501,13 +502,17 @@ class WidgetActionCallback : ActionCallback {
 
     when (action) {
       is WidgetAction.OpenUrl -> {
-        runCatching {
-          val intent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
-              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-          context.startActivity(intent)
-        }.onFailure { Log.w(TAG, "Failed to open URL from widget", it) }
+        if (!WidgetOpenUrlPolicy.isAllowed(action.url)) {
+          Log.w(TAG, "Refusing to open URL with unsupported scheme")
+        } else {
+          runCatching {
+            val intent =
+              Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+            context.startActivity(intent)
+          }.onFailure { Log.w(TAG, "Failed to open URL from widget", it) }
+        }
       }
       WidgetAction.OpenStudio -> {
         val intent =

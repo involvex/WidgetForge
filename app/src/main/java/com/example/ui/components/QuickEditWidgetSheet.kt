@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -271,7 +271,7 @@ fun QuickEditWidgetSheet(
           shape = RoundedCornerShape(14.dp),
         ) {
           Icon(
-            imageVector = Icons.Rounded.AddToHomeScreen,
+            imageVector = Icons.AutoMirrored.Rounded.AddToHomeScreen,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
           )

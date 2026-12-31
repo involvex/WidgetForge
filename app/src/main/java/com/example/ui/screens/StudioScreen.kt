@@ -41,9 +41,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -958,7 +958,7 @@ private fun StudioActiveWorkspace(
           ),
       ) {
         Icon(
-          imageVector = Icons.Rounded.AddToHomeScreen,
+          imageVector = Icons.AutoMirrored.Rounded.AddToHomeScreen,
           contentDescription = null,
           modifier = Modifier.size(18.dp),
         )
