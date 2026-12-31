@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       WidgetTelemetryEntity::class,
     ],
   version = 2,
-  exportSchema = false,
+  exportSchema = true,
 )
 abstract class WidgetDatabase : RoomDatabase() {
   abstract fun widgetDao(): WidgetDao
@@ -23,7 +23,7 @@ abstract class WidgetDatabase : RoomDatabase() {
   companion object {
     @Volatile private var INSTANCE: WidgetDatabase? = null
 
-    private val MIGRATION_1_2 =
+    val MIGRATION_1_2 =
       object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
           db.execSQL(
@@ -47,6 +47,8 @@ abstract class WidgetDatabase : RoomDatabase() {
         }
       }
 
+    val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+
     fun getInstance(context: Context): WidgetDatabase {
       return INSTANCE
         ?: synchronized(this) {
@@ -56,7 +58,7 @@ abstract class WidgetDatabase : RoomDatabase() {
                 WidgetDatabase::class.java,
                 "widget_forge.db",
               )
-              .addMigrations(MIGRATION_1_2)
+              .addMigrations(*ALL_MIGRATIONS)
               .build()
               .also { INSTANCE = it }
         }
