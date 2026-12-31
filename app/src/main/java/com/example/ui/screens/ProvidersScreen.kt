@@ -47,9 +47,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.AiProviderType
+import com.example.data.ProviderEndpointUrlPolicy
 import com.example.data.ProviderProfile
 import com.example.data.ProviderSettingsState
 import com.example.ui.viewmodel.ProviderTestStatus
+import dev.involvex.BuildConfig
 
 @Composable
 fun ProvidersScreen(
@@ -193,6 +195,18 @@ private fun ProviderCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("provider_url_${profile.type.name}"),
               )
+              val urlError =
+                ProviderEndpointUrlPolicy.validationError(
+                  url = baseUrl,
+                  allowHttp = BuildConfig.DEBUG,
+                )
+              if (urlError != null) {
+                Text(
+                  text = urlError,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.error,
+                )
+              }
             }
 
             OutlinedTextField(
@@ -232,6 +246,15 @@ private fun ProviderCard(
               baseUrl = baseUrl,
               modelId = modelId,
             )
+          val urlError =
+            if (profile.type == AiProviderType.BUILT_IN_GEMINI) {
+              null
+            } else {
+              ProviderEndpointUrlPolicy.validationError(
+                url = baseUrl,
+                allowHttp = BuildConfig.DEBUG,
+              )
+            }
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -240,6 +263,7 @@ private fun ProviderCard(
             if (profile.type != AiProviderType.BUILT_IN_GEMINI) {
               Button(
                 onClick = { onSave(editedProfile) },
+                enabled = urlError == null,
                 modifier =
                   Modifier.weight(1f)
                     .heightIn(min = 48.dp)
@@ -251,7 +275,7 @@ private fun ProviderCard(
             }
             OutlinedButton(
               onClick = { onTest(editedProfile) },
-              enabled = testStatus !is ProviderTestStatus.Testing,
+              enabled = testStatus !is ProviderTestStatus.Testing && urlError == null,
               modifier =
                 Modifier.weight(1f)
                   .heightIn(min = 48.dp)
