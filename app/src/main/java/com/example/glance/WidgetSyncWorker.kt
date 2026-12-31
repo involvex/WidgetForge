@@ -29,21 +29,19 @@ class WidgetSyncWorker(
 
     if (targetWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
       val instance = repo.getPinnedRuntime(targetWidgetId) ?: return Result.success()
-      val updated = repo.refreshPinnedWidgetApi(targetWidgetId)
-      if (updated) {
-        runCatching {
-          val glanceId = manager.getGlanceIdBy(targetWidgetId)
-          val slotClass =
-            inputData.getString(KEY_SLOT_CLASS)
-              ?: WideWidgetReceiver::class.java.name
-          ForgeGlanceWidget(slotClass = slotClass).update(applicationContext, glanceId)
-        }
+      repo.refreshPinnedWidgetApi(targetWidgetId)
+      runCatching {
+        val glanceId = manager.getGlanceIdBy(targetWidgetId)
+        val slotClass =
+          inputData.getString(KEY_SLOT_CLASS)
+            ?: WideWidgetReceiver::class.java.name
+        ForgeGlanceWidget(slotClass = slotClass).update(applicationContext, glanceId)
       }
       return if (instance.blueprint.dataSource != null) Result.success() else Result.success()
     }
 
-    val updated = repo.refreshAllPinnedApis()
-    for (instance in updated) {
+    repo.refreshAllPinnedApis()
+    for (instance in repo.getAllPinnedInstances()) {
       runCatching {
         val glanceId = manager.getGlanceIdBy(instance.appWidgetId)
         ForgeGlanceWidget(slotClass = instance.slotClass).update(applicationContext, glanceId)

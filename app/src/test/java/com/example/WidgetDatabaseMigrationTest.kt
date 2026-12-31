@@ -60,7 +60,41 @@ class WidgetDatabaseMigrationTest {
     }
   }
 
+  @Test
+  fun migrate2To3AddsNullableSyncColumnsAndKeepsRows() {
+    helper.createDatabase(TEST_DB_V3, 2).use { db ->
+      db.execSQL(
+        """
+        INSERT INTO widget_blueprints
+          (id, title, description, prompt, sizePreset, blueprintJson, createdAt, updatedAt)
+        VALUES
+          ('bp-2', 'Weather', 'desc', 'prompt', 'WIDE_4X2', '{}', 1, 2)
+        """.trimIndent()
+      )
+      db.execSQL(
+        """
+        INSERT INTO pinned_widget_instances
+          (appWidgetId, blueprintId, slotClass, runtimeStateJson, cachedApiDataJson, lastApiFetchAt)
+        VALUES
+          (9, 'bp-2', 'com.example.glance.WideWidgetReceiver', '{}', '{}', 99)
+        """.trimIndent()
+      )
+    }
+
+    helper.runMigrationsAndValidate(TEST_DB_V3, 3, true, WidgetDatabase.MIGRATION_2_3).use { db ->
+      db.query(
+        "SELECT lastApiFetchAt, lastAttemptAt, lastSyncError FROM pinned_widget_instances WHERE appWidgetId = 9"
+      ).use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals(99L, cursor.getLong(0))
+        assertTrue(cursor.isNull(1))
+        assertTrue(cursor.isNull(2))
+      }
+    }
+  }
+
   companion object {
     private const val TEST_DB = "widget-migration-test"
+    private const val TEST_DB_V3 = "widget-migration-test-v3"
   }
 }

@@ -23,6 +23,8 @@ data class PinnedWidgetInstanceEntity(
   val runtimeStateJson: String,
   val cachedApiDataJson: String,
   val lastApiFetchAt: Long?,
+  val lastAttemptAt: Long? = null,
+  val lastSyncError: String? = null,
 )
 
 @Entity(tableName = "widget_telemetry_events")

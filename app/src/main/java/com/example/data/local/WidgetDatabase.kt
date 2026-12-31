@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       PinnedWidgetInstanceEntity::class,
       WidgetTelemetryEntity::class,
     ],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 abstract class WidgetDatabase : RoomDatabase() {
@@ -47,7 +47,15 @@ abstract class WidgetDatabase : RoomDatabase() {
         }
       }
 
-    val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+    val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE `pinned_widget_instances` ADD COLUMN `lastAttemptAt` INTEGER")
+          db.execSQL("ALTER TABLE `pinned_widget_instances` ADD COLUMN `lastSyncError` TEXT")
+        }
+      }
+
+    val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
     fun getInstance(context: Context): WidgetDatabase {
       return INSTANCE
