@@ -10,7 +10,7 @@
 | **UI** | Jetpack Compose + Material 3 |
 | **Widgets** | Glance (home-screen app widgets) |
 | **Package ID** | `dev.involvex.widgetforge` |
-| **Version** | 1.1.0 (versionCode 3) |
+| **Version** | 1.2.0 (versionCode 4) |
 
 ## What it does
 
@@ -31,7 +31,10 @@ WidgetForge lets you create home-screen app widgets that:
 - Built-in Gemini via Firebase AI Logic (App Check: reCaptcha + debug providers)
 - Custom AI provider support (user-entered API keys/endpoints, stored locally)
 - Local persistence with Room and DataStore Preferences
-- Background widget refresh with WorkManager
+- Background widget refresh with WorkManager, including retry for transient API failures
+- Stale-data indicator on pinned widgets after a failed sync
+- Scheduled re-render for widgets that show `{{time_now}}` or `{{date_today}}`
+- Debug-only cleartext HTTP for local AI endpoints (`localhost`, `127.0.0.1`, `10.0.2.2`); release builds require HTTPS
 - Jetpack Compose UI with Navigation Compose
 - Secrets managed via the Secrets Gradle Plugin (.env / .env.example)
 - Unit tests (JUnit4, Robolectric, Compose UI Test) and instrumented tests (Espresso)

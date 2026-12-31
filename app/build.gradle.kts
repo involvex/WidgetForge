@@ -16,8 +16,8 @@ android {
     applicationId = "dev.involvex.widgetforge"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.1.0"
+    versionCode = 4
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -64,10 +64,10 @@ android {
   testOptions { unitTests { isIncludeAndroidResources = true } }
   sourceSets {
     getByName("debug") {
-      assets.srcDir("$projectDir/schemas")
+      assets.directories.add("$projectDir/schemas")
     }
     getByName("test") {
-      assets.srcDir("$projectDir/schemas")
+      assets.directories.add("$projectDir/schemas")
     }
   }
   dependenciesInfo {

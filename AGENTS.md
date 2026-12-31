@@ -123,10 +123,10 @@ See `metadata.json` for the app's declared capabilities (`MAJOR_CAPABILITY_SERVE
 - Keep secrets in `.env` via the Secrets Gradle Plugin.
 
 ## Current work
-- v1.1.0 reliability batch: delete/pin/backup/OpenUrl lifecycle fixes, URL-change refresh, MIT license, and warning cleanup. Next planned work is ROADMAP v1.2.0 starting with WF-09.
+- v1.2.0 widget runtime quality (WF-09–WF-15) is implemented on `cursor/v120-widget-runtime-quality-b3ee`. Next planned work is ROADMAP v1.3.0 starting with WF-16.
 
 ## Learned workspace facts
-- Launcher widget placement and in-app pin both schedule API refresh with `WidgetSyncWorker.schedulePeriodicForWidget()`.
+- Launcher widget placement and in-app pin schedule API refresh with `WidgetSyncWorker.schedulePinnedWidgetWork()`, which also starts 15-minute update-only work for `{{time_now}}` / `{{date_today}}` widgets.
 - Prebuilt template Use/Pin reuses a saved copy when title, prompt, and data-source URL still match the catalog source.
 - Provider API keys live in DataStore `ai_providers_prefs` and are excluded from cloud backup via `backup_rules.xml` and `data_extraction_rules.xml`.
 - `WidgetOpenUrlPolicy` allows only `http` and `https` for blueprint `OpenUrl` actions at parse time and at execution.
