@@ -12,6 +12,31 @@ object WidgetEngine {
   private val PLACEHOLDER_REGEX = Regex("\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*\\}\\}")
   private val NUMBER_FORMAT = DecimalFormat("#,##0.##")
 
+  fun usesTimePlaceholders(blueprint: WidgetBlueprint): Boolean =
+    nodeUsesTimePlaceholders(blueprint.root)
+
+  private fun nodeUsesTimePlaceholders(node: WidgetNode): Boolean =
+    when (node) {
+      is WidgetNode.ColumnNode -> node.children.any { nodeUsesTimePlaceholders(it) }
+      is WidgetNode.RowNode -> node.children.any { nodeUsesTimePlaceholders(it) }
+      is WidgetNode.TextNode -> containsTimePlaceholder(node.text)
+      is WidgetNode.BadgeNode -> containsTimePlaceholder(node.text)
+      is WidgetNode.ButtonNode -> containsTimePlaceholder(node.label)
+      is WidgetNode.CheckboxRowNode ->
+        containsTimePlaceholder(node.label) || containsTimePlaceholder(node.subtitle.orEmpty())
+      is WidgetNode.SpacerNode,
+      is WidgetNode.DividerNode,
+      is WidgetNode.ProgressBarNode -> false
+    }
+
+  private fun containsTimePlaceholder(text: String): Boolean {
+    if (!text.contains("{{")) return false
+    return PLACEHOLDER_REGEX.findAll(text).any { match ->
+      val token = match.groupValues[1]
+      token == "time_now" || token == "date_today"
+    }
+  }
+
   fun interpolate(
     template: String,
     state: Map<String, WidgetStateValue>,

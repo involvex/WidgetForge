@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0] — 2027-01-01
+
+### Added
+
+- Room schema export and migration tests for database versions 1→2 and 2→3
+- Pinned widgets show a **Stale** label after a failed API refresh and clear it after a later success
+- Time-based widgets that use `{{time_now}}` or `{{date_today}}` re-render on a 15-minute WorkManager schedule
+- Debug builds allow cleartext HTTP to `localhost`, `127.0.0.1`, and `10.0.2.2` for local AI endpoints
+
+### Changed
+
+- Version **1.2.0** (versionCode 4)
+- API fetches cap response bodies at 512 KB and return readable errors such as `HTTP 404` and `Response too large`
+- Transient sync failures (timeouts, HTTP 429/5xx) ask WorkManager to retry; permanent failures do not
+- The launcher widget picker binds the slot of the provider that opened it and flags mismatched blueprint sizes
+- Reconfiguring a pinned widget keeps checkbox/counter state when the same blueprint is selected
+- Release builds reject `http://` custom AI provider URLs and ask for `https://`
+
 ## [1.1.0] — 2026-12-31
 
 ### Added

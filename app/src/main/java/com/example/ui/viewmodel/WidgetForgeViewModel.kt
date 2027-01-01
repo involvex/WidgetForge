@@ -238,7 +238,17 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
         getApplication(),
         pinned,
         updatedInterval ?: 0,
+        usesTimePlaceholders = WidgetEngine.usesTimePlaceholders(updated),
       )
+    } else {
+      pinned.forEach { instance ->
+        WidgetSyncWorker.scheduleTimeRefreshForWidget(
+          context = getApplication(),
+          appWidgetId = instance.appWidgetId,
+          slotClass = instance.slotClass,
+          usesTimePlaceholders = WidgetEngine.usesTimePlaceholders(updated),
+        )
+      }
     }
 
     val previousUrl = previous?.dataSource?.url
@@ -749,7 +759,12 @@ class WidgetForgeViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch {
       repository.saveBlueprint(updated)
       val pinned = repository.getPinnedInstancesForBlueprint(updated.id)
-      WidgetSyncWorker.rescheduleForBlueprint(getApplication(), pinned, normalized)
+      WidgetSyncWorker.rescheduleForBlueprint(
+        getApplication(),
+        pinned,
+        normalized,
+        usesTimePlaceholders = WidgetEngine.usesTimePlaceholders(updated),
+      )
     }
   }
 

@@ -46,6 +46,7 @@ import com.example.data.WidgetRepository
 import com.example.model.PrebuiltTemplateCatalog
 import com.example.model.PrebuiltWidgetTemplate
 import com.example.model.WidgetBlueprint
+import com.example.model.WidgetSizePreset
 import com.example.ui.theme.WidgetForgeTheme
 import kotlinx.coroutines.launch
 
@@ -68,6 +69,9 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
     }
 
     val repository = WidgetRepository.getInstance(applicationContext)
+    val providerClassName =
+      AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.className
+    val resolvedSlotClass = slotClassForProvider(providerClassName)
 
     setContent {
       WidgetForgeTheme {
@@ -78,6 +82,7 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
         WidgetPickerScreen(
           blueprints = blueprints,
           templates = PrebuiltTemplateCatalog.ALL_TEMPLATES,
+          resolvedSlotClass = resolvedSlotClass,
           onSelectBlueprint = { blueprint ->
             scope.launch { bindAndFinish(repository, appWidgetId, blueprint) }
           },
@@ -107,30 +112,32 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
     appWidgetId: Int,
     blueprint: WidgetBlueprint,
   ) {
-    val slotClass = slotClassForSize(blueprint.sizePreset)
+    val providerClassName =
+      AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.className
+    val slotClass = resolvePickerSlotClass(providerClassName, blueprint.sizePreset)
+    val existing = repository.getPinnedRuntime(appWidgetId)
+    val preserveState = existing != null && existing.blueprint.id == blueprint.id
     val apiData =
-      if (blueprint.dataSource != null) {
-        repository.fetchPreviewApiData(blueprint).getOrDefault(emptyMap())
-      } else {
-        emptyMap()
+      when {
+        preserveState -> existing.apiData
+        blueprint.dataSource != null ->
+          repository.fetchPreviewApiData(blueprint).getOrDefault(emptyMap())
+        else -> emptyMap()
       }
-    repository.bindPinnedInstance(
+    repository.reconfigurePinnedInstance(
       appWidgetId = appWidgetId,
       blueprint = blueprint,
       slotClass = slotClass,
-      initialRuntimeState = blueprint.initialState,
       initialApiData = apiData,
     )
     val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(appWidgetId)
     ForgeGlanceWidget(slotClass = slotClass).update(this, glanceId)
-    if (blueprint.dataSource != null && blueprint.dataSource.refreshIntervalMinutes > 0) {
-      WidgetSyncWorker.schedulePeriodicForWidget(
-        context = this,
-        appWidgetId = appWidgetId,
-        intervalMinutes = blueprint.dataSource.refreshIntervalMinutes,
-        slotClass = slotClass,
-      )
-    }
+    WidgetSyncWorker.schedulePinnedWidgetWork(
+      context = this,
+      appWidgetId = appWidgetId,
+      blueprint = blueprint,
+      slotClass = slotClass,
+    )
     val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
     setResult(RESULT_OK, resultValue)
     finish()
@@ -142,6 +149,7 @@ class WidgetPickerConfigureActivity : ComponentActivity() {
 private fun WidgetPickerScreen(
   blueprints: List<WidgetBlueprint>,
   templates: List<PrebuiltWidgetTemplate>,
+  resolvedSlotClass: String?,
   onSelectBlueprint: (WidgetBlueprint) -> Unit,
   onSelectTemplate: (PrebuiltWidgetTemplate) -> Unit,
   onOpenStudio: () -> Unit,
@@ -208,7 +216,7 @@ private fun WidgetPickerScreen(
           PickerChoiceCard(
             title = blueprint.title,
             description = blueprint.description,
-            sizeLabel = blueprint.sizePreset.gridLabel,
+            sizeLabel = pickerSizeLabel(blueprint.sizePreset, resolvedSlotClass),
             testTag = "picker_widget_card_${blueprint.id}",
             onClick = { onSelectBlueprint(blueprint) },
           )
@@ -227,13 +235,24 @@ private fun WidgetPickerScreen(
         PickerChoiceCard(
           title = template.title,
           description = template.subtitle,
-          sizeLabel = blueprint.sizePreset.gridLabel,
+          sizeLabel = pickerSizeLabel(blueprint.sizePreset, resolvedSlotClass),
           testTag = "picker_template_card_${template.id}",
           onClick = { onSelectTemplate(template) },
         )
       }
     }
   }
+}
+
+internal fun pickerSizeLabel(
+  size: WidgetSizePreset,
+  resolvedSlotClass: String?,
+): String {
+  val base = size.gridLabel
+  if (resolvedSlotClass == null || isBlueprintCompatibleWithSlot(size, resolvedSlotClass)) {
+    return base
+  }
+  return "$base · other slot"
 }
 
 @Composable

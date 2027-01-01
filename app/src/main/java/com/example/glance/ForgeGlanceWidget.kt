@@ -216,6 +216,18 @@ private fun ForgeWidgetRoot(
       isRoot = true,
       modifier = GlanceModifier.fillMaxSize(),
     )
+    if (!runtime.lastSyncError.isNullOrBlank()) {
+      Text(
+        text = "Stale",
+        modifier = GlanceModifier.padding(8.dp),
+        maxLines = 1,
+        style =
+          TextStyle(
+            color = ColorProvider(palette.textSecondary.copy(alpha = 0.8f)),
+            fontSize = (10 * metrics.fontScale).roundToInt().coerceAtLeast(10).sp,
+          ),
+      )
+    }
   }
 }
 

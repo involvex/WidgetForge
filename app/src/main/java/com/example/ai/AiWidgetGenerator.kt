@@ -2,7 +2,9 @@ package com.example.ai
 
 import android.util.Log
 import com.example.data.AiProviderType
+import com.example.data.ProviderEndpointUrlPolicy
 import com.example.data.ProviderProfile
+import dev.involvex.BuildConfig
 import com.example.model.WidgetBlueprint
 import com.example.model.WidgetBlueprintCodec
 import com.example.model.WidgetSizePreset
@@ -338,9 +340,7 @@ class AiWidgetGenerator(
         error("Enter an API key for ${profile.type.displayName} in Providers.")
       }
       val baseUrl = profile.baseUrl.trimEnd('/')
-      require(baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
-        "Base URL must start with http:// or https://"
-      }
+      ProviderEndpointUrlPolicy.requireAllowed(baseUrl, allowHttp = BuildConfig.DEBUG)
       val endpoint =
         if (baseUrl.endsWith("/chat/completions")) baseUrl else "$baseUrl/chat/completions"
 
@@ -421,6 +421,7 @@ class AiWidgetGenerator(
         error("Enter your Anthropic API key in Providers.")
       }
       val baseUrl = profile.baseUrl.trimEnd('/')
+      ProviderEndpointUrlPolicy.requireAllowed(baseUrl, allowHttp = BuildConfig.DEBUG)
       val endpoint = if (baseUrl.endsWith("/messages")) baseUrl else "$baseUrl/messages"
 
       val modelId = profile.modelId.ifBlank { profile.type.defaultModel }
@@ -494,6 +495,7 @@ class AiWidgetGenerator(
         error("Enter your Gemini API key in Providers (or switch to Built-in Gemini).")
       }
       val baseUrl = profile.baseUrl.trimEnd('/')
+      ProviderEndpointUrlPolicy.requireAllowed(baseUrl, allowHttp = BuildConfig.DEBUG)
       val model = profile.modelId.ifBlank { profile.type.defaultModel }
       val endpoint = "$baseUrl/models/$model:generateContent?key=${profile.apiKey.trim()}"
 

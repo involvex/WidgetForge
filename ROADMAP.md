@@ -1,6 +1,6 @@
 # WidgetForge Roadmap
 
-> Grounded in the repository on 2026-12-31. v1.1.0 (versionCode 3) ships the reliability batch below. Every remaining item was checked against the current source before it was added; file paths point at where the work lands.
+> Grounded in the repository on 2027-01-01. v1.2.0 (versionCode 4) ships the widget runtime quality batch below. Every remaining item was checked against the current source before it was added; file paths point at where the work lands.
 
 ## How to read this roadmap
 
@@ -60,6 +60,16 @@ Shipped in v1.1.0:
 - **WF-07** — Remove the dead global periodic sync path
 - **WF-23** — Compile-warning cleanup
 - **WF-08** — LICENSE (MIT) + README sync
+
+Shipped in v1.2.0:
+
+- **WF-09** — Enable Room schema export and migration tests
+- **WF-14** — Harden API fetching
+- **WF-10** — Persist and display sync failure / stale state
+- **WF-12** — Retry transient background sync failures
+- **WF-11** — Refresh time-based widgets on a schedule
+- **WF-13** — Size-aware widget picker and state-preserving reconfigure
+- **WF-15** — Local AI endpoints: debug cleartext + release guidance
 
 ## v1.1.0 — Reliability fixes (shipped)
 
@@ -127,52 +137,52 @@ Shipped in v1.1.0:
 
 ---
 
-## v1.2.0 — Widget runtime quality
+## v1.2.0 — Widget runtime quality (shipped)
 
 ### WF-09 — Enable Room schema export and migration tests
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** `exportSchema = false` means any schema change (starting with WF-10) is untested; migration 1→2 exists but has no test.
 - **Scope:** set `exportSchema = true`, configure the schemas output directory in `app/build.gradle.kts` (KSP arg), commit the v2 schema JSON, add a Robolectric migration test using `MigrationTestHelper`; add `androidx.room:room-testing` as a test dependency.
 - **Done when:** schema JSON is committed and a 1→2 migration test passes.
 - **Verified doable:** migration 1→2 is a plain `CREATE TABLE`; test stack already uses Robolectric 4.16.1.
 
 ### WF-10 — Persist and display sync failure / stale state
-- **Status:** Ready · **Size:** M
+- **Status:** Done · **Size:** M
 - **Why:** A failed background fetch leaves old values and an old `last_updated` with no visual hint; users cannot tell live data from stale data.
 - **Scope:** add `lastAttemptAt` / `lastSyncError` (or a success flag) to `PinnedWidgetInstanceEntity` via Room v3 + migration (after WF-09); record on success/failure in `refreshPinnedWidgetApi`; expose a stale indicator in `ForgeGlanceWidget` (e.g. a subtle muted dot/text or `{{last_updated}}` tone) without changing the blueprint JSON schema.
 - **Done when:** a failed refresh is visible on the widget and a later success clears it; migration test covers 2→3.
 - **Verified doable:** `PinnedWidgetRuntime` already carries `lastApiFetchAt`; `WidgetApiFetcher` returns a `Result` with the exception message.
 
 ### WF-11 — Refresh time-based widgets on a schedule
-- **Status:** Ready · **Size:** M
+- **Status:** Done · **Size:** M
 - **Why:** `{{time_now}}` and `{{date_today}}` are interpolated at render time, so clock widgets (prebuilt "Cyberpunk Status Tile", "Daily Wisdom Card", etc.) freeze until something else updates them.
 - **Scope:** add a helper in `WidgetEngine` that detects time placeholders in a blueprint; when pinning/syncing a widget that uses them, enqueue a lightweight 15-minute update-only periodic work (no network constraint) that just re-renders pinned Glance widgets without fetching. Avoid duplicate work per widget and cancel it with WF-01/WF-02 cleanup.
 - **Done when:** unit test detects placeholders across nested nodes, a clock widget updates within the WorkManager minimum period, and non-time widgets schedule no extra work.
 - **Verified doable:** `WidgetEngine.PLACEHOLDER_REGEX` and `interpolate` already handle the tokens; WorkManager is already wired.
 
 ### WF-12 — Retry transient background sync failures
-- **Status:** Ready · **Size:** M
+- **Status:** Done · **Size:** M
 - **Why:** `WidgetSyncWorker.doWork` always returns `Result.success()`; a 429/5xx/timeout simply waits for the next period.
 - **Scope:** classify failures in `WidgetApiFetcher` / `ApiFetchOutcome` (network, timeout, 429/5xx = transient; 4xx/bad URL/parse = permanent); return `Result.retry()` from the worker for transient failures on the target widget (with default backoff), never for misconfiguration. Keep telemetry recording both.
 - **Done when:** worker test (Robolectric WorkManager test harness) shows retry for a 503 and success for a 404; existing sync tests pass.
 - **Verified doable:** `ApiFetchOutcome` is the single fetch result type; Worker returns result on one line.
 
 ### WF-13 — Size-aware widget picker and state-preserving reconfigure
-- **Status:** Ready · **Size:** M
+- **Status:** Done · **Size:** M
 - **Why:** All three widget providers share one configure activity and declare `widgetFeatures="reconfigurable"`. Picking a 4×4 blueprint while configuring the 2×2 provider binds the wrong `slotClass`, and reconfiguring an existing widget overwrites its runtime state.
 - **Scope:** in `WidgetPickerConfigureActivity`, resolve the actual provider via `AppWidgetManager.getAppWidgetInfo(appWidgetId).provider` → map receiver class to `slotClass`; filter or clearly mark incompatible blueprints (compact slots hide/flag large presets and vice versa); use the real slot class for `bindPinnedInstance` and sync; when reconfiguring (existing pinned instance for the id), preserve runtime state and only rebind when the blueprint changed. Add tests for slot resolution and state preservation.
 - **Done when:** a widget configured from the Compact provider reports `CompactWidgetReceiver` and hides/redirects 4×4 layouts; reconfiguring keeps current checkbox/counter state.
 - **Verified doable:** `slotClassForSize`, three receivers, and `PinnedWidgetInstanceEntity` already exist; `getAppWidgetInfo` is framework API.
 
 ### WF-14 — Harden API fetching
-- **Status:** Ready · **Size:** M
+- **Status:** Done · **Size:** M
 - **Why:** `WidgetApiFetcher` accepts `http://`, reads an unbounded response body, and surfaces raw exceptions. http URLs fail on device (cleartext blocked) with a confusing network error; huge responses can stall a worker.
 - **Scope:** cap body size (e.g. 512 KB) while reading, reject empty/non-JSON bodies explicitly, allow HTTPS for release and cleartext only for localhost/10.0.2.2 in debug (see WF-15), and return human-readable messages ("HTTP 404", "URL blocked: use https", "Response too large"). Add `okhttp3:mockwebserver` as a testImplementation and cover success, 404, oversized body, malformed JSON, and JSON path bindings.
 - **Done when:** new fetcher tests pass and Studio error/telemetry messages are actionable.
 - **Verified doable:** fetcher is a 60-line OkHttp client; `WidgetEngine.extractJsonPaths` already parses bindings.
 
 ### WF-15 — Local AI endpoints: debug cleartext + release guidance
-- **Status:** Ready · **Size:** S
+- **Status:** Done · **Size:** S
 - **Why:** The Custom Endpoint provider advertises Ollama/self-hosted, but release builds block `http://` endpoints (no `usesCleartextTraffic` / network security config), and the screen gives no hint.
 - **Scope:** add a debug-only manifest/network-security config permitting cleartext for `localhost`, `10.0.2.2`, and `127.0.0.1`; in `ProvidersScreen` + `AiWidgetGenerator` show a clear validation message when a release build uses `http://`; unit-test the URL policy.
 - **Done when:** debug build can call a local Ollama endpoint over http; release validation explains the https requirement.
@@ -256,8 +266,8 @@ Shipped in v1.1.0:
 ## Suggested execution order
 
 1. **v1.1.0 shipped:** WF-01 → WF-02 → WF-03 → WF-04 → WF-05 → WF-06 → WF-07 → WF-23 → WF-08.
-2. **WF-09 → WF-21** foundations (schema export, tests) before touching schema or packages.
-3. **WF-10 → WF-11 → WF-12 → WF-13 → WF-14 → WF-15** for v1.2.0.
+2. **v1.2.0 shipped:** WF-09 → WF-14 → WF-10 → WF-12 → WF-11 → WF-13 → WF-15.
+3. **WF-21** foundations (tests) before touching packages.
 4. **WF-16 → WF-17 → WF-18 → WF-22 → WF-19 → WF-20** for v1.3.0, running WF-19/WF-20 last with full CI gates.
 
 ## Verification notes
